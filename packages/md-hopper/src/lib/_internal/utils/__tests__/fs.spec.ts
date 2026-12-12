@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, relative } from 'path'
 
@@ -109,5 +109,16 @@ describe('getAllMdFiles', () => {
     symlinkSync(root, join(root, 'a', 'loop'))
     symlinkSync(join(root, 'a'), join(root, 'a', 'b', 'up'))
     expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
+  })
+
+  // root では権限エラーが起きないため、root 以外でのみ確認する
+  it.skipIf(process.getuid?.() === 0)('読めないディレクトリがあれば、不完全な結果を返さずにエラーにする', () => {
+    const locked = join(root, 'a')
+    chmodSync(locked, 0o000)
+    try {
+      expect(() => getAllMdFiles(['README.md'], root)).toThrow(/EACCES|EPERM/)
+    } finally {
+      chmodSync(locked, 0o755)
+    }
   })
 })

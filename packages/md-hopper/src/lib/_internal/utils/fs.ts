@@ -21,15 +21,19 @@ export interface MdFilesOptions {
   skipHidden?: boolean
 }
 
-// skip-hidden: false のときに `.github` などにもパターンが当たるよう dot: true で照合する（true のときは隠しファイルを先に除外済み）
-const tryFs = <T>(fn: () => T): T | undefined => {
+// 走査中に消えたエントリ（ENOENT）だけを飛ばす。権限エラーなどは投げ、不完全な走査結果で書き込まないようにする
+const skipIfMissing = <T>(fn: () => T): T | undefined => {
   try {
     return fn()
-  } catch {
-    return undefined
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return undefined
+    }
+    throw error
   }
 }
 
+// skip-hidden: false のときに `.github` などにもパターンが当たるよう dot: true で照合する（true のときは隠しファイルを先に除外済み）
 const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => minimatch(path, pattern, { dot: true }))
 
 /**
@@ -41,8 +45,7 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
   const { include = [], exclude = [], depth = 0, skipHidden = true } = options
   const files: string[] = []
   const walk = (dir: string) => {
-    // 読めないディレクトリ（権限がない・途中で消えたなど）は飛ばし、走査全体は止めない
-    for (const name of tryFs(() => readdirSync(dir)) || []) {
+    for (const name of skipIfMissing(() => readdirSync(dir)) || []) {
       const path = `${dir}/${name}`
       if (name === 'node_modules' || (skipHidden && name.startsWith('.'))) {
         continue
@@ -54,8 +57,8 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
         continue
       }
       // シンボリックリンクはファイル・ディレクトリとも扱わない（循環や、同じファイルを別のパスで二重に処理するのを避けるため）。
-      // stat できないもの、通常ファイル以外も飛ばす
-      const stat = tryFs(() => lstatSync(path))
+      // 走査中に消えたもの、通常ファイル以外も飛ばす
+      const stat = skipIfMissing(() => lstatSync(path))
       if (!stat || stat.isSymbolicLink()) {
         continue
       }

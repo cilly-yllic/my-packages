@@ -52,7 +52,7 @@ Notes:
 - `include` filters files only; directories are still traversed.
 - Patterns also match names starting with `.` (for example `**/*` matches `.github/README.md` when `-s false`).
 - Symbolic links (to files and to directories) are skipped; only regular files in real directories are collected.
-- Entries that cannot be read are skipped.
+- If a directory or entry cannot be read (for example because of permissions), the command fails before writing any file, so links are never generated from an incomplete scan. Entries removed while scanning are ignored.
 - A per-file `OUTPUT` directive takes precedence over `--output`.
 - `-D 0` overrides a `depth` set in `CONFIG` (scan without limit).
 - `-s` accepts `true` / `false` (also `yes` / `no`, `on` / `off`, `1` / `0`); `-D` accepts a number of `0` or more. Other values stop the command with an error.

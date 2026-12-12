@@ -35,5 +35,5 @@ export const updateObjProp = (obj: Record<string, any>, value: string, propPath:
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const getUnique = (list: any[]) => Array.from(new Map(list.map(data => [JSON.stringify(data), data])).values())
+export const getUnique = <T>(list: T[]): T[] =>
+  Array.from(new Map(list.map(data => [JSON.stringify(data), data] as const)).values())

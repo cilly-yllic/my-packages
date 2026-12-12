@@ -20,7 +20,8 @@
     "./types/key-type": "./dist/lib/types/key-type.js",
     "./types/key-type-patterns": "./dist/lib/types/key-type-patterns.js",
     "./types/key-type-values": "./dist/lib/types/key-type-values.js",
-    "./types/key-value-patterns": "./dist/lib/types/path-type.js",
+    "./types/key-value-patterns": "./dist/lib/types/key-value-patterns.js",
+    "./types/path-type": "./dist/lib/types/path-type.js",
     "./types/types": "./dist/lib/types/types.js",
     "./types/utilities": "./dist/lib/types/utilities.js"
   },

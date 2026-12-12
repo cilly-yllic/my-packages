@@ -11,7 +11,7 @@ import { updateObjProp, copy, hasKey, getUnique } from '~utils/utilities.js'
 export { convertTypeToValue } from '~utils/convert-type-to-value.js'
 export { getAllTheOtherFieldTypes } from '~utils/get-all-the-other-field-types.js'
 
-export const getKeyTypePatterns = <D extends Data = Data>(keyTypesList: KeyTypePatterns<D>[]) => {
+export const getKeyTypePatterns = <D extends Data = Data>(keyTypesList: KeyTypePatterns<D>[]): KeyTypePatterns<D>[] => {
   const types = keyTypesList.reduce((acc: KeyTypePatterns<D>[], keyTypes) => {
     return acc.concat(_getKeyTypePatterns<D>(keyTypes))
   }, [])
@@ -23,7 +23,7 @@ const _getRecursiveWrongTypes = <D extends Data = Data, C extends KeyTypeConst =
   keyTypes: KeyTypePatterns<D>,
   keyType: KeyType<C>,
   inclusions: Inclusions<C>
-) => {
+): KeyTypeMap<D>[] => {
   const patterns = _getKeyTypePatterns<D>(keyTypes) as KeyTypeMap<D>[]
   const types = getAllTheOtherFieldTypes<D, C>(keyTypes, keyType, inclusions)
   const list: KeyTypeMap<D>[] = []
@@ -46,7 +46,7 @@ export const getRecursiveWrongTypes = <D extends Data = Data, C extends KeyTypeC
   keyTypesList: KeyTypePatterns<D>[],
   keyType: KeyType<C>,
   inclusions: Inclusions<C>
-) => {
+): KeyTypeMap<D>[] => {
   const types = keyTypesList.reduce((acc: KeyTypeMap<D>[], keyTypes) => {
     return acc.concat(_getRecursiveWrongTypes<D, C>(keyTypes, keyType, inclusions))
   }, [])

@@ -40,15 +40,22 @@ const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => m
 export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdFilesOptions = {}) => {
   const { include = [], exclude = [], depth = 0, skipHidden = true } = options
   const files: string[] = []
-  // シンボリックリンクの循環で同じディレクトリを辿り続けないよう、実体パスで訪問済みを記録する
-  const visited = new Set<string>()
+  // 同じ実体のファイルが別のパス（ディレクトリへのシンボリックリンク経由）でも見つかったときは、最初のものだけを使う
+  const realFiles = new Set<string>()
+  // シンボリックリンクの循環を防ぐため、いま辿っている祖先ディレクトリの実体パスを記録する。
+  // 循環でない別名（`alias` → `docs` など）は通常どおり辿る
+  const ancestors = new Set<string>()
   const walk = (dir: string) => {
     // 読めないディレクトリ（権限がない・途中で消えたなど）は飛ばし、走査全体は止めない
     const real = tryFs(() => realpathSync(dir))
-    if (!real || visited.has(real)) {
+    if (!real || ancestors.has(real)) {
       return
     }
-    visited.add(real)
+    ancestors.add(real)
+    walkEntries(dir)
+    ancestors.delete(real)
+  }
+  const walkEntries = (dir: string) => {
     for (const name of tryFs(() => readdirSync(dir)) || []) {
       const path = `${dir}/${name}`
       if (name === 'node_modules' || (skipHidden && name.startsWith('.'))) {
@@ -75,9 +82,15 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
       if (include.length > 0 && !isMatch(path, include)) {
         continue
       }
-      if (filenames.some(filename => path.endsWith(`/${filename}`))) {
-        files.push(path)
+      if (!filenames.some(filename => path.endsWith(`/${filename}`))) {
+        continue
       }
+      const realFile = tryFs(() => realpathSync(path))
+      if (!realFile || realFiles.has(realFile)) {
+        continue
+      }
+      realFiles.add(realFile)
+      files.push(path)
     }
   }
   walk(join(rootDir))

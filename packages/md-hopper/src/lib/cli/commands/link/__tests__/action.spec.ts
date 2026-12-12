@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
@@ -158,6 +158,19 @@ describe('link action', () => {
     expect(readme).not.toContain('# Changelog')
 
     // 2 回目で変わらない
+    await run()
+    expect(read(root, 'README.md')).toBe(readme)
+  })
+
+  it('links a file reachable through a directory alias only once', async () => {
+    write(root, 'README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nall: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n')
+    write(root, 'docs/README.md', '<!-- MD_HOPPER: ID: docs -->\n# Docs\n')
+    symlinkSync(join(root, 'docs'), join(root, 'alias'))
+    await run()
+    const readme = read(root, 'README.md')
+    expect(readme.match(/^- \[Docs\]\[md_hopper:docs\]$/gm)).toHaveLength(1)
+    expect(readme).toContain("[md_hopper:docs]: ./alias/README.md 'Docs'")
+    expect(read(root, 'docs/README.md')).toContain('<!-- MD_HOPPER: BEGIN_DEFINE_LINKS: -->')
     await run()
     expect(read(root, 'README.md')).toBe(readme)
   })

@@ -92,6 +92,14 @@ describe('getAllMdFiles', () => {
     expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
   })
 
+  it('walks a non-cyclic directory alias that sorts before its target', () => {
+    // `0alias` は `a` より先に並ぶ
+    symlinkSync(join(root, 'a'), join(root, '0alias'))
+    expect(list(['README.md'], root, { include: [join(root, 'a/**/*')] })).toEqual(['a/README.md', 'a/b/README.md'])
+    // include がなければ別名側で先に見つかり、同じ実体のファイルは 1 回だけ集める
+    expect(list(['README.md'], root)).toEqual(['0alias/README.md', '0alias/b/README.md', 'README.md', 'dist/README.md'])
+  })
+
   it('does not loop on symlinks to itself or an ancestor', () => {
     symlinkSync(root, join(root, 'a', 'loop'))
     symlinkSync(join(root, 'a'), join(root, 'a', 'b', 'up'))

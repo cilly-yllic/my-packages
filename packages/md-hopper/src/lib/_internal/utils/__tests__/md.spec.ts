@@ -1,3 +1,5 @@
+import { marked } from 'marked'
+
 import { Detail } from '../../types/md.js'
 
 import {
@@ -9,6 +11,7 @@ import {
   splitSections,
   getEndLinksProperties,
   getTitle,
+  encodeDestination,
 } from '../md.js'
 
 const detail = (path: string, id: string, title: string, rel: Partial<Detail> = {}): Detail => {
@@ -114,6 +117,41 @@ describe('getTitle (code aware)', () => {
   })
 })
 
+describe('directive values', () => {
+  it('strips trailing comments from every single-value directive, TITLE included', () => {
+    const md = [
+      '<!-- MD_HOPPER: ID: guide # id -->',
+      '<!-- MD_HOPPER: TITLE: Guide # navigation label -->',
+      '<!-- MD_HOPPER: OUTPUT: GUIDE.md # out -->',
+      '<!-- MD_HOPPER: LOCK: false # editable -->',
+      '# Heading',
+    ].join('\n')
+    expect(getLinkedMdDetail(md)).toEqual({ id: 'guide', title: 'Guide', output: 'GUIDE.md', lock: false })
+    expect(getTitle('<!-- MD_HOPPER: TITLE: C# Guide #1 -->')).toBe('C# Guide #1')
+  })
+})
+
+describe('encodeDestination', () => {
+  it('encodes characters that are not valid in a link destination', () => {
+    expect(encodeDestination('./a b/(x)/<y>/100%/#?/README.md')).toBe('./a%20b/%28x%29/%3Cy%3E/100%25/%23%3F/README.md')
+    expect(encodeDestination('../pkg-a/README.md')).toBe('../pkg-a/README.md')
+  })
+})
+
+describe('generated links are valid CommonMark', () => {
+  it('renders links to paths with spaces, parentheses and quotes in titles', () => {
+    const root = detail('/r/README.md', 'root', 'Root', {
+      children: ['/r/a b/README.md', '/r/c (1)/README.md'],
+    })
+    const a = detail('/r/a b/README.md', 'a%20b/README.md', "It's [A]")
+    const c = detail('/r/c (1)/README.md', 'c[1]', 'C \\ 1')
+    const md = '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n'
+    const html = marked.parse(replaceContent(md, root, [root, a, c]), { async: false }) as string
+    expect(html).toContain('<a href="./a%20b/README.md" title="It&#39;s [A]">It&#39;s [A]</a>')
+    expect(html).toContain('<a href="./c%20%281%29/README.md" title="C \\ 1">C \\ 1</a>')
+  })
+})
+
 describe('getEndLinksProperties', () => {
   it('reads booleans robustly', () => {
     expect(getEndLinksProperties({ child: 'false # off', parallel: 'yes', all: 'foo' })).toEqual({
@@ -146,6 +184,11 @@ describe('replaceToLink', () => {
     expect(replaceToLink('### [Table][old] (beta)', true, target).split('\n')[0]).toBe(
       '### [Table][md_hopper:b] (beta)'
     )
+  })
+
+  it('does not let the kept original line close the comment early', () => {
+    const result = replaceToLink('- [x](./x) --> y', true, target)
+    expect(result.split('\n')[1]).toMatch(/^<!-- MD_HOPPER: BEFORE_GENERATE_LINK \(.*\): - \[x\]\(\.\/x\) - -> y -->$/)
   })
 
   it('is idempotent', () => {

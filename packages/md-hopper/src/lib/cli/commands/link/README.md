@@ -108,7 +108,7 @@ child: true
 Rules for fields:
 
 - Each line is split at its first `:`, so values can contain `:` (for example a URL).
-- A ` # comment` at the end of a line is ignored: a `#` that follows a space and is followed by a space or the end of the line. A `#` inside a word (`C#`, `#1`) is part of the value. This also applies to the values of `ID`, `OUTPUT` and `LOCK`, but not to `TITLE`, which is used as written.
+- A ` # comment` at the end of a line is ignored: a `#` that follows a space and is followed by a space or the end of the line. A `#` inside a word (`C#`, `#1`) is part of the value. This also applies to the values of `ID`, `TITLE`, `OUTPUT` and `LOCK` (so a title cannot contain `#`).
 - Boolean fields accept `true` / `false`, `yes` / `no`, `on` / `off` and `1` / `0` (case-insensitive). In `BEGIN_LINKS` and `LINK_NEXT_LINE` any other value counts as `false`; in `CONFIG` it stops the command with an error.
 - Directives inside fenced code blocks (` ``` ` / `~~~`) and inline code are ignored.
 
@@ -261,7 +261,7 @@ You do not need to write these yourself. Everything between `BEGIN_DEFINE_LINKS`
 &lt;!-- MD_HOPPER: END_DEFINE_LINKS: --&gt;
 </code></pre>
 
-The path is relative to the current file and points to the target's output file; the quoted text is the target's `TITLE`. If the file has no `BEGIN_DEFINE_LINKS`, the block is appended at the end of the file, after a blank line (empty if nothing is linked). If the next directive is not `END_DEFINE_LINKS`, one is added.
+The path is relative to the current file and points to the target's output file; spaces, parentheses, `<`, `>`, `%`, `#`, `?` and `\` in it are percent-encoded (`./a b/README.md` becomes `./a%20b/README.md`). The quoted text is the target's `TITLE`, with `'` and `\` escaped. If the file has no `BEGIN_DEFINE_LINKS`, the block is appended at the end of the file, after a blank line (empty if nothing is linked). If the next directive is not `END_DEFINE_LINKS`, one is added.
 
 You can move the block anywhere in the file, for example above a "License" section; md-hopper keeps it where it is.
 

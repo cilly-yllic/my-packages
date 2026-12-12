@@ -176,6 +176,16 @@ describe('link action', () => {
     expect(read(root, 'README.md')).toBe(readme)
   })
 
+  it('encodes the destination of files under paths with spaces', async () => {
+    write(root, 'README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n')
+    write(root, 'a b/README.md', '# Spaced\n')
+    write(root, 'c (1)/README.md', '<!-- MD_HOPPER: ID: c1 -->\n# Paren\n')
+    await run()
+    const readme = read(root, 'README.md')
+    expect(readme).toContain("[md_hopper:a%20b/README.md]: ./a%20b/README.md 'Spaced'")
+    expect(readme).toContain("[md_hopper:c1]: ./c%20%281%29/README.md 'Paren'")
+  })
+
   it('accepts a directory for -i', async () => {
     write(root, 'docs/README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n')
     write(root, 'docs/guide/README.md', '# Guide\n')

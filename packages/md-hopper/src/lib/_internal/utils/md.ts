@@ -17,7 +17,7 @@ import {
   getParamExp,
 } from '~types/md.js'
 
-import { parseBoolean, parseFields, stripComment } from './fields.js'
+import { parseBoolean, parseFields, parseValue } from './fields.js'
 import { maskCode } from './md/code.js'
 import { replaceLineToLink } from './md/line.js'
 import { getRelative } from './path.js'
@@ -104,7 +104,7 @@ const removeComments = (txt: string) => {
 const HEADING_REG_EXP = /^#+\s*./
 
 export const getTitle = (txt: string) => {
-  const title = getParam(txt, 'TITLE')
+  const title = parseValue(getParam(txt, 'TITLE'))
   if (title) {
     return title
   }
@@ -124,16 +124,32 @@ export const getTitle = (txt: string) => {
   return str.replace(/[[\]():]/g, '')
 }
 
+// リンクテキスト・参照名の中で意味を持つ `\` `[` `]` をエスケープする
+const escapeBrackets = (str: string) => str.replace(/[\\[\]]/g, '\\$&')
+
+/**
+ * 参照定義の宛先にする相対パスを、CommonMark のリンク先として有効な形にする。
+ * 空白・制御文字・`<` `>` `(` `)` と、URL として別の意味になる `%` `#` `?` `\` をパーセントエンコードする
+ */
+export const encodeDestination = (url: string) =>
+  // eslint-disable-next-line no-control-regex
+  url.replace(/[\s\x00-\x1f\x7f<>()%#?\\]/g, c =>
+    [...new TextEncoder().encode(c)].map(byte => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`).join('')
+  )
+
+// 参照定義のタイトル（`'...'`）の中で意味を持つ `\` `'` をエスケープする
+const escapeTitle = (str: string) => str.replace(/[\\']/g, '\\$&')
+
 type DefineLinkName = `${typeof LINK_NAME_PREFIX}${string}`
-const getLinkName = (id: string): DefineLinkName => `${LINK_NAME_PREFIX}${id}`
-const getLink = (id: string, title: string) => `[${title}][${getLinkName(id)}]`
+const getLinkName = (id: string): DefineLinkName => `${LINK_NAME_PREFIX}${escapeBrackets(id)}`
+const getLink = (id: string, title: string) => `[${escapeBrackets(title)}][${getLinkName(id)}]`
 const getLinksByDetails = (details: Detail[]): string[] => details.map(d => getLink(d.id, d.title))
 
 type DefineLinkKey = `[${DefineLinkName}]${typeof PARAM_SEPARATOR}`
 type DefineLinkBase = `${DefineLinkKey} ${string}`
 type DefineLink = DefineLinkBase | `${DefineLinkBase} '${string}'`
 const getDefineLink = (id: string, url: string, title: string): DefineLink =>
-  `[${getLinkName(id)}]: ${url}${title ? ` '${title}'` : ''}`
+  `[${getLinkName(id)}]: ${encodeDestination(url)}${title ? ` '${escapeTitle(title)}'` : ''}`
 
 // 行内の最初のリンク（`[text](url)` / `[text][ref]`）。画像（`![alt](src)`）は除き、リンクテキスト内の 1 段のネスト（バッジなど）は許す
 const INLINE_LINK_REG_EXP = /(?<!!)\[((?:[^[\]]|\[[^[\]]*\])*)\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])/
@@ -152,13 +168,13 @@ export const replaceToLink = (txt: string, inline: boolean, detail: Pick<Detail,
     const end = start + match[0].length
     // 既存のリンクだけを差し替え、前後の文字はそのまま残す
     return `${txt.slice(0, start)}[${match[1]}][${linkName}]${txt.slice(end)}
-${DIRECTIVE_PREFIX}${PROPERTIES.BEFORE_GENERATE_LINK} (${new Date().toLocaleString()})${PARAM_SEPARATOR} ${txt} ${END_COMMENT}
+${DIRECTIVE_PREFIX}${PROPERTIES.BEFORE_GENERATE_LINK} (${new Date().toLocaleString()})${PARAM_SEPARATOR} ${txt.replace(/--!?>/g, m => m.replace('--', '- -'))} ${END_COMMENT}
 `
   }
   if (inline) {
     return replaceLineToLink(txt, linkName)
   } else {
-    return `[${detail.title}][${linkName}]
+    return `${getLink(detail.id, detail.title)}
 ${txt}
 `
   }
@@ -390,9 +406,9 @@ export const replace = (detail: Detail, details: Detail[]) => {
 }
 
 export const getLinkedMdDetail = (md: string): MdAttributes => {
-  const id = stripComment(getParam(md, 'ID'))
-  const lock = parseBoolean(getParam(md, 'LOCK')) ?? false
-  const output = stripComment(getParam(md, 'OUTPUT'))
+  const id = parseValue(getParam(md, 'ID'))
+  const lock = parseBoolean(parseValue(getParam(md, 'LOCK'))) ?? false
+  const output = parseValue(getParam(md, 'OUTPUT'))
   return {
     id,
     lock,

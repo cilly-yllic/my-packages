@@ -9,6 +9,17 @@ const COMMENT_REG_EXP = /(^|\s)#(\s.*)?$/
 export const stripComment = (line: string) => line.replace(COMMENT_REG_EXP, '').trim()
 
 /**
+ * 1 つの値をとる directive（ID / TITLE / OUTPUT / LOCK）の値を読む。
+ * 行ごとに ` # comment` を取り除き、残った行を空白 1 つでつなぐ
+ */
+export const parseValue = (txt: string) =>
+  txt
+    .split(BRAKE_LINE_REG_EXP)
+    .map(stripComment)
+    .filter(line => line.length)
+    .join(' ')
+
+/**
  * `key: value` を 1 行ずつ並べたテキストを読む。
  * - 区切りは最初の `:` だけ（値に `:` を含められる）
  * - 行末の ` # comment` は取り除く

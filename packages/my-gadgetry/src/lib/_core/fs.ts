@@ -77,10 +77,16 @@ export const getAllFiles = (startDir: string, _options?: Options) => {
   return _getAllFiles(startDir, { ...OPTIONS, ...(_options || {}), startDir })
 }
 
-export const readJsonFileSync = (path: string, encode: BufferEncoding = 'utf-8') => {
+/**
+ * JSON ファイルを読み込んでパースする。
+ * 内容が `isJson` で `false`（不正な JSON、数値・真偽値・`null`）の場合は `{}` を返す。
+ * 配列の JSON は配列のまま返す。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const readJsonFileSync = <T = any>(path: string, encode: BufferEncoding = 'utf-8'): T => {
   const json = readFileSync(path, encode)
   if (!isJson(json)) {
-    return {}
+    return {} as T
   }
-  return JSON.parse(json)
+  return JSON.parse(json) as T
 }

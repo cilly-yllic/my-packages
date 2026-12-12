@@ -92,12 +92,23 @@ describe('getAllMdFiles', () => {
     expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
   })
 
-  it('walks a non-cyclic directory alias that sorts before its target', () => {
-    // `0alias` は `a` より先に並ぶ
+  it('does not follow symlinked directories, so aliases are not scanned twice', () => {
+    // `0alias` は `a` より先に並ぶが、辿らないので `a` 側のパスで集まる
     symlinkSync(join(root, 'a'), join(root, '0alias'))
     expect(list(['README.md'], root, { include: [join(root, 'a/**/*')] })).toEqual(['a/README.md', 'a/b/README.md'])
-    // include がなければ別名側で先に見つかり、同じ実体のファイルは 1 回だけ集める
-    expect(list(['README.md'], root)).toEqual(['0alias/README.md', '0alias/b/README.md', 'README.md', 'dist/README.md'])
+    expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
+  })
+
+  it('collects symlinked files under their own path', () => {
+    mkdirSync(join(root, 'linked'))
+    symlinkSync(join(root, 'a', 'README.md'), join(root, 'linked', 'README.md'))
+    expect(list(['README.md'], root)).toEqual([
+      'README.md',
+      'a/README.md',
+      'a/b/README.md',
+      'dist/README.md',
+      'linked/README.md',
+    ])
   })
 
   it('does not loop on symlinks to itself or an ancestor', () => {

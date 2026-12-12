@@ -51,7 +51,7 @@ Notes:
 - `node_modules` is always excluded, whatever `exclude` contains.
 - `include` filters files only; directories are still traversed.
 - Patterns also match names starting with `.` (for example `**/*` matches `.github/README.md` when `-s false`).
-- Symbolic links to directories are followed. A link to the directory itself or to one of its parents is not followed again, so it does not loop. A file reachable through several paths is collected once, under the first path found (in the order the file system lists the entries).
+- Symbolic links to directories are not followed. Symbolic links to files are collected under the link's own path.
 - Entries that cannot be read (for example symbolic links whose target does not exist) are skipped.
 - A per-file `OUTPUT` directive takes precedence over `--output`.
 - `-D 0` overrides a `depth` set in `CONFIG` (scan without limit).
@@ -315,7 +315,7 @@ Shows the md-hopper banner and the versions of md-hopper, Node.js and the OS. Fo
 
 ## Writing directive examples in processed files
 
-md-hopper ignores directives inside fenced code blocks (` ``` ` or `~~~`, also when indented, for example in a list item) and inside inline code. Examples written that way are neither executed by `link` nor removed by `generate`.
+md-hopper ignores directives inside fenced code blocks (` ``` ` or `~~~`, also when indented or inside a list item or a blockquote) and inside inline code. Examples written that way are neither executed by `link` nor removed by `generate`.
 
 Indented code blocks without a fence are not recognized as code. For them, or if you prefer, write the example as an HTML `<pre><code>` block and escape `<` as `&lt;` (and `>` as `&gt;`). It renders exactly like a code block, and md-hopper does not see a directive in it:
 

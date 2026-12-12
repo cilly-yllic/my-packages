@@ -1,4 +1,4 @@
-import { statSync, existsSync, readdirSync, realpathSync } from 'fs'
+import { statSync, lstatSync, existsSync, readdirSync } from 'fs'
 import { join, relative, sep } from 'path'
 
 import { minimatch } from 'minimatch'
@@ -40,22 +40,8 @@ const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => m
 export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdFilesOptions = {}) => {
   const { include = [], exclude = [], depth = 0, skipHidden = true } = options
   const files: string[] = []
-  // 同じ実体のファイルが別のパス（ディレクトリへのシンボリックリンク経由）でも見つかったときは、最初のものだけを使う
-  const realFiles = new Set<string>()
-  // シンボリックリンクの循環を防ぐため、いま辿っている祖先ディレクトリの実体パスを記録する。
-  // 循環でない別名（`alias` → `docs` など）は通常どおり辿る
-  const ancestors = new Set<string>()
   const walk = (dir: string) => {
     // 読めないディレクトリ（権限がない・途中で消えたなど）は飛ばし、走査全体は止めない
-    const real = tryFs(() => realpathSync(dir))
-    if (!real || ancestors.has(real)) {
-      return
-    }
-    ancestors.add(real)
-    walkEntries(dir)
-    ancestors.delete(real)
-  }
-  const walkEntries = (dir: string) => {
     for (const name of tryFs(() => readdirSync(dir)) || []) {
       const path = `${dir}/${name}`
       if (name === 'node_modules' || (skipHidden && name.startsWith('.'))) {
@@ -67,30 +53,27 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
       if (depth >= 1 && relative(rootDir, path).split(sep).length > depth) {
         continue
       }
-      // リンク先のないシンボリックリンクなど stat できないエントリは飛ばす
-      const stat = tryFs(() => statSync(path))
-      if (!stat) {
+      const lstat = tryFs(() => lstatSync(path))
+      if (!lstat) {
         continue
       }
-      if (stat.isDirectory()) {
+      if (lstat.isDirectory()) {
         walk(path)
         continue
       }
-      if (!stat.isFile()) {
+      // シンボリックリンクはファイルを指すものだけを、そのリンクのパスで集める。
+      // ディレクトリへのリンクは辿らない（循環や、別名経由で同じファイルを二重に集めるのを避けるため）。
+      // リンク先がないものなど stat できないものは飛ばす
+      const stat = lstat.isSymbolicLink() ? tryFs(() => statSync(path)) : lstat
+      if (!stat || !stat.isFile()) {
         continue
       }
       if (include.length > 0 && !isMatch(path, include)) {
         continue
       }
-      if (!filenames.some(filename => path.endsWith(`/${filename}`))) {
-        continue
+      if (filenames.some(filename => path.endsWith(`/${filename}`))) {
+        files.push(path)
       }
-      const realFile = tryFs(() => realpathSync(path))
-      if (!realFile || realFiles.has(realFile)) {
-        continue
-      }
-      realFiles.add(realFile)
-      files.push(path)
     }
   }
   walk(join(rootDir))

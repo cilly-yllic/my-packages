@@ -1,8 +1,12 @@
-// リスト内などでインデントされたフェンスも拾う（4 文字以上のインデントはどのみちインデントコードブロック）
-const FENCE_OPEN_REG_EXP = /^[ \t]*(`{3,}|~{3,})(.*)$/
+// 行頭の引用記号（`>`、入れ子の `> >` や `>>` も）
+const QUOTE_PREFIX_REG_EXP = /^(?:[ \t]*>[ \t]?)*/
+// フェンスの開始。インデント（リスト内など）やリスト記号の直後に書かれたものも拾う
+// （4 文字以上のインデントはどのみちインデントコードブロック）
+const FENCE_OPEN_REG_EXP = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/
 const COMMENT_BEGIN = '<!--'
 const COMMENT_END_REG_EXP = /--!?>/g
-const BLANK_LINE_REG_EXP = /\n[ \t]*\n/g
+// 段落の終わり（空行。引用の中では `>` だけの行も空行）
+const BLANK_LINE_REG_EXP = /\n(?:[ \t]*>)*[ \t]*\r?\n/g
 
 const MASK_CHAR = ' '
 
@@ -12,14 +16,32 @@ const getLineEnd = (txt: string, from: number) => {
 }
 
 /**
- * 閉じのフェンス行の終端（改行の手前）を返す。閉じがなければ末尾
+ * 行を引用の深さと、引用記号を除いた残りに分ける
  */
-const getFenceEnd = (txt: string, lineEnd: number, fenceChar: string, fenceLength: number) => {
-  const closeReg = new RegExp(`^[ \\t]*${fenceChar === '`' ? '`' : '~'}{${fenceLength},}[ \\t]*\\r?$`)
+const splitQuote = (line: string) => {
+  const prefix = (QUOTE_PREFIX_REG_EXP.exec(line) as RegExpExecArray)[0]
+  return {
+    depth: prefix.split('>').length - 1,
+    rest: line.slice(prefix.length).replace(/\r$/, ''),
+  }
+}
+
+/**
+ * フェンスの終わりの位置を返す。
+ * - 同じ引用の深さで、同じ文字・同じ長さ以上の閉じフェンス行があれば、その行の終端（改行の手前）
+ * - 先に引用が終わったら（深さが浅い行が来たら）、その行の直前の改行の位置
+ * - どちらもなければ末尾
+ */
+const getFenceEnd = (txt: string, lineEnd: number, fenceChar: string, fenceLength: number, depth: number) => {
+  const closeReg = new RegExp(`^[ \\t]*${fenceChar === '`' ? '`' : '~'}{${fenceLength},}[ \\t]*$`)
   let start = lineEnd + 1
   while (start <= txt.length) {
     const end = getLineEnd(txt, start)
-    if (closeReg.test(txt.slice(start, end))) {
+    const line = splitQuote(txt.slice(start, end))
+    if (line.depth < depth) {
+      return start - 1
+    }
+    if (line.depth === depth && closeReg.test(line.rest)) {
       return end
     }
     if (end >= txt.length) {
@@ -75,10 +97,11 @@ export const maskCode = (txt: string) => {
     const isLineStart = i === 0 || txt[i - 1] === '\n'
     if (isLineStart) {
       const lineEnd = getLineEnd(txt, i)
-      const fence = FENCE_OPEN_REG_EXP.exec(txt.slice(i, lineEnd).replace(/\r$/, ''))
+      const { depth, rest } = splitQuote(txt.slice(i, lineEnd))
+      const fence = FENCE_OPEN_REG_EXP.exec(rest)
       // バッククォートのフェンスは info string にバッククォートを含められない
       if (fence && !(fence[1][0] === '`' && fence[2].includes('`'))) {
-        const end = getFenceEnd(txt, lineEnd, fence[1][0], fence[1].length)
+        const end = getFenceEnd(txt, lineEnd, fence[1][0], fence[1].length, depth)
         mask(chars, i, end)
         i = end
         continue

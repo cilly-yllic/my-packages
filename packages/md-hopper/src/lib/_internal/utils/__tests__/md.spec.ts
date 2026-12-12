@@ -36,6 +36,12 @@ describe('getParam', () => {
     expect(getParam(md, 'ID').trim()).toBe('real')
   })
 
+  it('ignores directives in fenced code inside a blockquote', () => {
+    const md = `> ${FENCE}html\n> <!-- MD_HOPPER: ID: quoted -->\n> ${FENCE}\n<!-- MD_HOPPER: ID: real -->`
+    expect(getParam(md, 'ID').trim()).toBe('real')
+    expect(removeParam(md, 'ID')).toBe(`> ${FENCE}html\n> <!-- MD_HOPPER: ID: quoted -->\n> ${FENCE}\n`)
+  })
+
   it('returns an empty string when missing', () => {
     expect(getParam(`${FENCE}\n<!-- MD_HOPPER: ID: in-code -->\n${FENCE}\n`, 'ID')).toBe('')
   })

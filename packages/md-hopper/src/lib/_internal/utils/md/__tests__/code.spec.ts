@@ -46,4 +46,73 @@ describe('maskCode', () => {
     const txt = `<!-- MD_HOPPER: BEFORE_GENERATE_LINK: \`x\`\n\`\`\`\n-->\n${DIRECTIVE}`
     expect(maskCode(txt)).toBe(txt)
   })
+
+  describe('blockquotes', () => {
+    it('masks fences inside a blockquote', () => {
+      for (const prefix of ['> ', '>', ' > ', '> > ', '>> ']) {
+        const txt = `${prefix}\`\`\`html\n${prefix}${DIRECTIVE}\n${prefix}\`\`\`\n${DIRECTIVE}`
+        const masked = maskCode(txt)
+        expect(masked.split('\n')[1]).not.toContain('MD_HOPPER')
+        expect(masked.endsWith(DIRECTIVE)).toBe(true)
+      }
+    })
+
+    it('closes only at the same quote depth', () => {
+      // 深い引用の中の閉じフェンスはコードの一部
+      const txt = `> \`\`\`\n> > \`\`\`\n> ${DIRECTIVE}\n> \`\`\`\n${DIRECTIVE}`
+      const lines = maskCode(txt).split('\n')
+      expect(lines[2]).not.toContain('MD_HOPPER')
+      expect(lines[4]).toBe(DIRECTIVE)
+    })
+
+    it('ends the fence when the blockquote ends', () => {
+      const txt = `> \`\`\`\n> code\n\n${DIRECTIVE}`
+      expect(maskCode(txt).endsWith(`\n\n${DIRECTIVE}`)).toBe(true)
+    })
+
+    it('treats a quoted fence line inside an unquoted fence as code', () => {
+      const txt = `\`\`\`\n> \`\`\`\n${DIRECTIVE}\n\`\`\`\n`
+      expect(maskCode(txt)).not.toContain('MD_HOPPER')
+    })
+
+    it('masks inline code inside a blockquote, but not across a quoted blank line', () => {
+      expect(maskCode(`> a \`${DIRECTIVE}\` b`)).not.toContain('MD_HOPPER')
+      expect(maskCode(`> a \`b\n> c\` d ${DIRECTIVE}`)).toContain(DIRECTIVE)
+      expect(maskCode(`> a \` b\n>\n> ${DIRECTIVE} \``)).toContain(DIRECTIVE)
+    })
+  })
+
+  describe('fence variants', () => {
+    it('masks a fence opened right after a list marker', () => {
+      for (const marker of ['- ', '* ', '1. ', '2) ']) {
+        const txt = `${marker}\`\`\`\n  ${DIRECTIVE}\n  \`\`\`\n${DIRECTIVE}`
+        const lines = maskCode(txt).split('\n')
+        expect(lines[1]).not.toContain('MD_HOPPER')
+        expect(lines[3]).toBe(DIRECTIVE)
+      }
+    })
+
+    it('does not close a tilde fence with backticks (and vice versa)', () => {
+      expect(maskCode(`~~~\n\`\`\`\n${DIRECTIVE}\n~~~\n`)).not.toContain('MD_HOPPER')
+      expect(maskCode(`\`\`\`\n~~~\n${DIRECTIVE}\n\`\`\`\n`)).not.toContain('MD_HOPPER')
+    })
+
+    it('closes with a longer fence but not with an info string', () => {
+      const txt = `\`\`\`\n\`\`\`js\n${DIRECTIVE}\n\`\`\`\`\`\n${DIRECTIVE}`
+      const lines = maskCode(txt).split('\n')
+      expect(lines[2]).not.toContain('MD_HOPPER')
+      expect(lines[4]).toBe(DIRECTIVE)
+    })
+
+    it('handles CRLF line endings', () => {
+      const txt = `\`\`\`\r\n${DIRECTIVE}\r\n\`\`\`\r\n${DIRECTIVE}`
+      const lines = maskCode(txt).split('\r\n')
+      expect(lines[1]).not.toContain('MD_HOPPER')
+      expect(lines[3]).toBe(DIRECTIVE)
+    })
+
+    it('does not treat a backtick run with backticks in the info string as a fence', () => {
+      expect(maskCode(`\`\`\` a \`\`\` ${DIRECTIVE}`)).toContain(DIRECTIVE)
+    })
+  })
 })

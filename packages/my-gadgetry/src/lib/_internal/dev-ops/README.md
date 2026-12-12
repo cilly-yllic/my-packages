@@ -45,7 +45,7 @@ It works in two phases:
 1. **Clean once.** It computes every output directory (the alias segments without `ignoreDirectory`) and **deletes** each of them under `prefix` once, before writing anything. A directory nested in another generated directory is removed together with its ancestor. Other directories under `prefix` are left untouched.
 2. **Write.** It creates each output directory and writes `package.json` into it. Nothing is deleted after writing, so when `foo.ts` and `foo/bar.ts` sit side by side both `foo/package.json` and `foo/bar/package.json` are kept, in any order of `aliases`.
 
-If an output directory is empty (an alias consisting only of `ignoreDirectory`, which would point at `prefix` itself) or resolves outside `prefix`, it throws `Error('Invalid output directory ...')` before deleting or writing anything.
+If an output directory is empty (an alias consisting only of `ignoreDirectory`, which would point at `prefix` itself) or resolves outside `prefix`, it throws `Error('Invalid output directory ...')` before deleting or writing anything. Symbolic links are taken into account: the real path of the deepest existing parent of each output directory must be inside the real path of `prefix`, so an alias such as `link/data` where `link` points outside `prefix` (or is a broken link) is rejected. An output directory that is itself a symbolic link is replaced: only the link is removed, never its target.
 
 Each `package.json` has the form:
 

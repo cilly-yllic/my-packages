@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 
@@ -78,6 +78,51 @@ describe('writePackageJson', () => {
     )
     expect(existsSync(join(root, 'foo/keep.txt'))).toBe(true)
     expect(readJson(join(root, 'package.json'))).toEqual({ name: 'pkg' })
+  })
+
+  describe('symbolic links', () => {
+    let outside: string
+    beforeEach(() => {
+      outside = mkdtempSync(join(tmpdir(), 'my-gadgetry-outside-'))
+      touch(join(outside, 'data/keep.txt'), 'keep')
+    })
+    afterEach(() => {
+      rmSync(outside, { recursive: true, force: true })
+    })
+
+    it('throws without deleting the target when an ancestor links outside the prefix', () => {
+      symlinkSync(outside, join(root, 'link'), 'dir')
+      expect(() => writePackageJson(root, '@cilly', 'pkg', 'dist/lib', ['foo', 'link/data'])).toThrow(
+        /Invalid output directory "link\/data"/
+      )
+      expect(readFileSync(join(outside, 'data/keep.txt'), 'utf-8')).toBe('keep')
+      expect(existsSync(join(outside, 'data/package.json'))).toBe(false)
+      expect(existsSync(join(root, 'foo'))).toBe(false)
+    })
+
+    it('throws when an ancestor is a broken symbolic link', () => {
+      symlinkSync(join(outside, 'missing'), join(root, 'broken'), 'dir')
+      expect(() => writePackageJson(root, '@cilly', 'pkg', 'dist/lib', ['broken/data'])).toThrow(
+        /Invalid output directory/
+      )
+      expect(existsSync(join(outside, 'missing'))).toBe(false)
+    })
+
+    it('removes an output directory that is a symbolic link itself, not its target', () => {
+      symlinkSync(join(outside, 'data'), join(root, 'foo'), 'dir')
+      writePackageJson(root, '@cilly', 'pkg', 'dist/lib', ['foo'])
+      expect(readFileSync(join(outside, 'data/keep.txt'), 'utf-8')).toBe('keep')
+      expect(existsSync(join(outside, 'data/package.json'))).toBe(false)
+      expect(lstatSync(join(root, 'foo')).isSymbolicLink()).toBe(false)
+      expect(readJson(join(root, 'foo/package.json')).name).toBe('@cilly/pkg-foo')
+    })
+
+    it('accepts a prefix that is itself reached through a symbolic link', () => {
+      const linkedRoot = join(outside, 'linked-root')
+      symlinkSync(root, linkedRoot, 'dir')
+      writePackageJson(linkedRoot, '@cilly', 'pkg', 'dist/lib', ['foo'])
+      expect(existsSync(join(root, 'foo/package.json'))).toBe(true)
+    })
   })
 
   it('throws when an output path escapes the prefix', () => {

@@ -4,10 +4,14 @@ export interface Setting {
   main: string
   output: string
 }
-export interface Settings<T = Setting> {
-  firestore: T
-  storage: T[]
+export interface Settings {
+  /** `null` when firestore is not configured (see `parse` in utils/settings). */
+  firestore: Setting | null
+  storage: Setting[]
 }
 
 export type RcSetting = Partial<Setting>
-export type RcSettings = Partial<Settings<RcSetting>>
+export interface RcSettings {
+  firestore?: RcSetting
+  storage?: RcSetting | RcSetting[]
+}

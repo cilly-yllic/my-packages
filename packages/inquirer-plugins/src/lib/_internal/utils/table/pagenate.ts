@@ -18,6 +18,6 @@ export const paginate = (pointerIndexes: PointerIndexes, pageSize: PageSize, max
   let indexFrom = Math.max(0, pointerIndexes.row - middleOfPage)
   const maxPageSizeIndex = pageSize - 1
   const indexTo = Math.min(maxRowIndex, indexFrom + maxPageSizeIndex)
-  indexFrom = Math.min(indexFrom, indexTo - (pageSize - 1))
+  indexFrom = Math.max(0, Math.min(indexFrom, indexTo - (pageSize - 1)))
   return { indexFrom, indexTo }
 }

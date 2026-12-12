@@ -8,16 +8,17 @@ export const extractAnsiWrapper = (val: number | string | boolean): ExtractedAns
   const txt = `${val}`
   const raw = trim(txt)
 
+  // Only styles wrapping the whole value (leading / trailing escape sequences) are kept.
   // eslint-disable-next-line no-control-regex
-  const match = txt.match(/^(\u001b\[[0-9;]*m)(.*?)(\u001b\[39m)?$/s)
+  const match = txt.match(/^((?:\u001b\[[0-9;]*m)+)(.*?)((?:\u001b\[[0-9;]*m)*)$/s)
   if (!match) {
     return {
       text: raw,
-      attach: (v: string) => v,
+      attach: (v: string) => `${v}`,
     }
   }
   const prefix = match[1]
-  const suffix = match[3] || '\u001b[39m'
+  const suffix = match[3] || '\u001b[0m'
   return {
     text: raw,
     attach: (v: string) => `${prefix}${v}${suffix}`,

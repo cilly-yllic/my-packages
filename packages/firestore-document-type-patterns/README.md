@@ -104,7 +104,7 @@ Firestore-flavoured helpers. Field types are fixed to `ALL_FIELD_TYPES` (with `I
 | Function                                                                                 | Description                                                                                                       |
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `getKeyTypePatterns(documentTypes: DocumentType[]): KeyTypePatterns[]`                   | Expands every combination of the declared types into right type patterns (deduplicated).                          |
-| `getRecursiveWrongTypes(documentTypes: DocumentType[]): KeyTypeMap[]`                    | Returns patterns where exactly one field (recursively, including maps and arrays) has a type that is not allowed. |
+| `getRecursiveWrongTypes(documentTypes: DocumentType[]): KeyTypePatterns[]`               | Returns patterns where exactly one field (recursively, including maps and arrays) has a type that is not allowed. |
 | `convertTypeToValue(pattern: DocumentType, db: Firestore): KeyValues`                    | Converts one type pattern into a document value that can be written with `setDoc`.                                |
 | `getRecursiveRightTypeValues(documentTypes: DocumentType[], db: Firestore): KeyValues[]` | `getKeyTypePatterns` + `convertTypeToValue` for each pattern.                                                     |
 | `getRecursiveWrongTypeValues(documentTypes: DocumentType[], db: Firestore): KeyValues[]` | `getRecursiveWrongTypes` + `convertTypeToValue` for each pattern.                                                 |
@@ -133,15 +133,16 @@ Generic versions that work with your own key types, inclusions and values.
 | Function                                                                                                                                            | Description                                                                              |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `getKeyTypePatterns(keyTypesList: KeyTypePatterns[]): KeyTypePatterns[]`                                                                            | Expands every combination of the declared types into right type patterns (deduplicated). |
-| `getRecursiveWrongTypes(keyTypesList: KeyTypePatterns[], keyType: KeyType, inclusions: Inclusions): KeyTypeMap[]`                                   | Returns patterns where exactly one field has a type from `keyType` that is not allowed.  |
+| `getRecursiveWrongTypes(keyTypesList: KeyTypePatterns[], keyType: KeyType, inclusions: Inclusions): KeyTypePatterns[]`                              | Returns patterns where exactly one field has a type from `keyType` that is not allowed.  |
 | `getRecursiveRightTypeValues(keyTypesList: KeyTypePatterns[], keyValueFnc: KeyTypeValueFnc): KeyValues[]`                                           | Right type patterns converted to values with `keyValueFnc`.                              |
 | `getRecursiveWrongTypeValues(keyTypesList: KeyTypePatterns[], keyType: KeyType, inclusions: Inclusions, keyValueFnc: KeyTypeValueFnc): KeyValues[]` | Wrong type patterns converted to values with `keyValueFnc`.                              |
 | `convertTypeToValue(keyTypes: KeyTypePatterns, keyValueFnc: KeyTypeValueFnc, depth = 0, isInArray = false): KeyValues`                              | Converts one type pattern into values.                                                   |
 | `getAllTheOtherFieldTypes(keyTypes: KeyTypePatterns, keyType: KeyType, inclusions: Inclusions, path = ''): PathType[]`                              | Lists every `{ path, type }` pair that is not allowed for each field path.               |
 
 All functions are generic (`<D extends Data, C extends KeyTypeConst, V extends KeyValue>`); generics are omitted above.
-`KeyTypePatterns` / `KeyTypeMap` are exported from `types/key-type-patterns` and are parameterized with the same `D`
-(e.g. `getKeyTypePatterns<User>(...)` returns `KeyTypePatterns<User>[]`).
+`KeyTypePatterns` is exported from `types/key-type-patterns` and is parameterized with the same `D`
+(e.g. `getKeyTypePatterns<User>(...)` returns `KeyTypePatterns<User>[]`). Every field of `KeyTypePatterns<D>` is
+optional, because a document type may omit fields of `D` and the returned patterns omit them as well.
 
 ### `firestore-document-type-patterns/types/*`
 

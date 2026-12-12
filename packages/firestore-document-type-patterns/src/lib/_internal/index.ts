@@ -1,5 +1,5 @@
 import { Inclusions } from '~types/inclusion-types.js'
-import { KeyTypePatterns, KeyTypeMap } from '~types/key-type-patterns.js'
+import { KeyTypePatterns } from '~types/key-type-patterns.js'
 import { KeyTypeValueFnc, KeyValue } from '~types/key-type-values.js'
 import { KeyType, KeyTypeConst } from '~types/key-type.js'
 import { Data } from '~types/utilities.js'
@@ -23,10 +23,10 @@ const _getRecursiveWrongTypes = <D extends Data = Data, C extends KeyTypeConst =
   keyTypes: KeyTypePatterns<D>,
   keyType: KeyType<C>,
   inclusions: Inclusions<C>
-): KeyTypeMap<D>[] => {
-  const patterns = _getKeyTypePatterns<D>(keyTypes) as KeyTypeMap<D>[]
+): KeyTypePatterns<D>[] => {
+  const patterns = _getKeyTypePatterns<D>(keyTypes)
   const types = getAllTheOtherFieldTypes<D, C>(keyTypes, keyType, inclusions)
-  const list: KeyTypeMap<D>[] = []
+  const list: KeyTypePatterns<D>[] = []
   for (const pattern of patterns) {
     for (const { path, type } of types) {
       if (!hasKey(pattern, path.replace(/\[\]$/, ''))) {
@@ -46,8 +46,8 @@ export const getRecursiveWrongTypes = <D extends Data = Data, C extends KeyTypeC
   keyTypesList: KeyTypePatterns<D>[],
   keyType: KeyType<C>,
   inclusions: Inclusions<C>
-): KeyTypeMap<D>[] => {
-  const types = keyTypesList.reduce((acc: KeyTypeMap<D>[], keyTypes) => {
+): KeyTypePatterns<D>[] => {
+  const types = keyTypesList.reduce((acc: KeyTypePatterns<D>[], keyTypes) => {
     return acc.concat(_getRecursiveWrongTypes<D, C>(keyTypes, keyType, inclusions))
   }, [])
 
@@ -57,7 +57,7 @@ export const getRecursiveWrongTypes = <D extends Data = Data, C extends KeyTypeC
 export const getRecursiveWrongTypeValues = <
   D extends Data = Data,
   C extends KeyTypeConst = KeyTypeConst,
-  V extends KeyValue = KeyValue
+  V extends KeyValue = KeyValue,
 >(
   keyTypesList: KeyTypePatterns<D>[],
   keyType: KeyType<C>,

@@ -157,14 +157,15 @@ getAllFiles('src', { include: ['**/index.ts'] }) // ['src/foo/piyo/index.ts']
 getAllFiles('src', { depth: 1 }) // ['src/foo.ts']
 ```
 
-#### `readJsonFileSync(path: string, encode: BufferEncoding = 'utf-8'): any`
+#### `readJsonFileSync<T = any>(path: string, encode: BufferEncoding = 'utf-8'): T`
 
-Reads and parses a JSON file. Returns `{}` when the content is not valid JSON, or when it parses to something other than an object or a string (e.g. an array or a number).
+Reads and parses a JSON file. Objects, arrays and strings are returned as parsed. Returns `{}` when the content is not valid JSON, or when it parses to a number, a boolean or `null` (i.e. whenever `isJson` is `false`). The type parameter only annotates the result; the content is not validated.
 
 ```ts
 import { readJsonFileSync } from 'my-gadgetry/fs'
 
-const pkg = readJsonFileSync('./package.json')
+const pkg = readJsonFileSync<{ version: string }>('./package.json')
+const list = readJsonFileSync<string[]>('./list.json') // ['a', 'b']
 ```
 
 #### `getDepth(path: string): number`
@@ -217,7 +218,7 @@ const __dirname = getDirnameFromFileURL(import.meta.url)
 | `isNumber(value: any, allowString = false): boolean` | `value` is a finite number (`NaN` and `Infinity` are `false`). With `allowString`, a non-empty string that converts to a finite number also passes. |
 | `isStringNumbers(name: string): boolean`             | the string consists only of digits (`0-9` or full-width `０-９`); no sign or decimal point.                                                         |
 | `isUrlString(value: string): boolean`                | the string looks like an http(s) URL or a bare domain / IPv4 address, with optional port, path, query and fragment.                                 |
-| `isJson(str: string): boolean`                       | `str` is a string that parses as JSON **and** the result is an object or a string (arrays and numbers are `false`).                                 |
+| `isJson(str: string): boolean`                       | `str` is a string that parses as JSON **and** the result is an object, an array or a string (numbers, booleans and `null` are `false`).             |
 
 ```ts
 import { isNumber, isStringNumbers, isUrlString, isJson, getValueType } from 'my-gadgetry/type-check'
@@ -230,7 +231,8 @@ isStringNumbers('1.2') // false
 isUrlString('https://sub.example.co.jp/path?q=1#x') // true
 isUrlString('localhost') // false
 isJson('{"a":1}') // true
-isJson('[1]') // false
+isJson('[1]') // true
+isJson('1') // false
 getValueType([]) // 'Array'
 ```
 

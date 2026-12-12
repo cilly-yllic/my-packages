@@ -35,13 +35,17 @@ export const isNumber = (value: any, allowString = false) => {
   return false
 }
 
+/**
+ * `str` が JSON として解釈でき、結果がオブジェクト・配列・文字列のいずれかであれば `true`。
+ * 数値・真偽値・`null` は `false`（後方互換のため従来どおり）。
+ */
 export const isJson = (str: string): boolean => {
   if (!isString(str)) {
     return false
   }
   try {
     const result = JSON.parse(str)
-    return isString(result) || isObject(result)
+    return isString(result) || isObject(result) || isArray(result)
   } catch (_e) {
     return false
   }

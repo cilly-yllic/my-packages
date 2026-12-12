@@ -33,7 +33,7 @@ npm run rules:bundle
 npm run rules:bundle -- --only firestore
 ```
 
-The package is developed and tested with Node.js 24.
+Requires Node.js 22.12 or later (the minimum supported by its `commander` dependency). The package is developed and tested with Node.js 24.
 
 ## Quick start
 
@@ -160,15 +160,15 @@ The output file is overwritten on every run, so treat it as a build artifact.
 ### Location and format
 
 - The file name must be exactly `.frbrc.js`. No other file names or formats are searched.
-- The CLI looks for `.frbrc.js` in the current working directory first, then in each parent directory. The directory where it is found is the **project root**; every path in the configuration is resolved from there. This means you can run `frb` from a subdirectory of your project.
-- The file is loaded with a dynamic `import()`, and its **default export** is used as the configuration. Use `export default { ... }` (an ES module). A CommonJS file using `module.exports = { ... }` also works, because Node exposes `module.exports` as the default export.
+- The CLI looks for `.frbrc.js` in the current working directory first, then in each parent directory up to the filesystem root. The directory where it is found is the **project root**; every path in the configuration is resolved from there. This means you can run `frb` from a subdirectory of your project. If no `.frbrc.js` is found, the CLI exits with `error: .frbrc.js not found in <cwd> or any of its parent directories`.
+- The file is loaded with a dynamic `import()` (via a `file://` URL, so it also works on Windows), and its **default export** is used as the configuration. The default export must be an object. Use `export default { ... }` (an ES module). A CommonJS file using `module.exports = { ... }` also works, because Node exposes `module.exports` as the default export.
 
 ### Options
 
 ```ts
 interface Config {
   firestore?: Target // a single target
-  storage?: Target[] // zero or more targets (must be an array)
+  storage?: Target | Target[] // one target, or an array of targets
 }
 
 interface Target {
@@ -181,10 +181,10 @@ interface Target {
 
 Top-level keys:
 
-| Key         | Type       | Required | Default                    | Description                                                                                |
-| ----------- | ---------- | -------- | -------------------------- | ------------------------------------------------------------------------------------------ |
-| `firestore` | `Target`   | No       | all Firestore defaults     | The Firestore rules target. There is exactly one.                                          |
-| `storage`   | `Target[]` | No       | `[]` (no storage bundling) | Cloud Storage rules targets, one per entry (for example one per bucket). Must be an array. |
+| Key         | Type                 | Required | Default                                            | Description                                                                                        |
+| ----------- | -------------------- | -------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `firestore` | `Target`             | No       | see [Firestore vs. Storage](#firestore-vs-storage) | The Firestore rules target. There is at most one.                                                  |
+| `storage`   | `Target \| Target[]` | No       | none (no storage bundling)                         | Cloud Storage rules targets (for example one per bucket). A single object is treated as one entry. |
 
 `Target` options:
 
@@ -195,12 +195,17 @@ Top-level keys:
 | `output`        | `string`  | `'firestore.rules'`      | `'storage.rules'`      | File to write the bundled rules to, relative to `directoryPath` (not to the project root).                      |
 | `doc`           | `boolean` | `false`                  | `false`                | Wrap every inlined file with marker comments (see [Doc comments](#doc-comments)). Can be overridden by `--doc`. |
 
-Every option is optional. Omitted options, as well as empty strings, fall back to the defaults above.
+Every option is optional. Omitted options, as well as empty strings, fall back to the defaults above. Values of the wrong type (for example `doc: 'yes'` or `main: 1`) are rejected with an error that names the offending key.
 
 ### Firestore vs. Storage
 
-- **`firestore`** is a single object. It is always bundled when `bundle` runs without `--only` (or with `--only firestore`), even if the key is missing from `.frbrc.js` — in that case the defaults are used, so `firestore/firestore.main.rules` must exist. If you only use Storage, run `frb bundle --only storage`.
-- **`storage`** is an array, so you can bundle several Storage rules files (for example, one per bucket). Each entry gets the storage defaults for any option it omits. Passing an object instead of an array causes an error. With no `storage` key, nothing is bundled for Storage.
+Only the targets that are present in `.frbrc.js` are bundled:
+
+- **`firestore`** is a single object. It is bundled when the `firestore` key is present (`firestore: {}` uses all the defaults).
+- **`storage`** is a single object or an array, so you can bundle several Storage rules files (for example, one per bucket). Each entry gets the storage defaults for any option it omits. With no `storage` key, nothing is bundled for Storage.
+- **Neither key present** (for example `export default {}`): Firestore is bundled with its defaults, so `firestore/firestore.main.rules` must exist. This keeps older configurations working.
+
+So a Storage-only project just writes `export default { storage: {} }`; there is no need for `--only storage`.
 
 Example with two Storage targets:
 
@@ -221,13 +226,13 @@ export default {
 ```
 
 - **Syntax.** A line comment containing `@import` followed by a path. Whitespace around `//` and after `@import` is flexible (`//@import ./a.rules` works too). The path is the first run of non-whitespace characters after `@import`; anything after it on the line is ignored.
-- **Put it on its own line.** Only whitespace may come before `//`. If other code precedes the comment on the same line (e.g. `allow read; // @import ./a.rules`), the import is not inlined correctly and a `(400: ... not found)` note is appended to that line in the output.
+- **Put it on its own line.** Only whitespace may come before `//`. If other code precedes the comment on the same line (e.g. `allow read; // @import ./a.rules`), the line is not an import directive: it is copied to the output unchanged and nothing is imported.
 - **Path resolution.** The path is resolved relative to the directory of the file that contains the directive, not relative to the project root or the current working directory. Both `./hero/index.rules` and `hero/index.rules` work.
 - **Nesting.** Imported files may contain `@import` directives themselves; they are resolved recursively, each relative to its own file.
 - **Indentation.** The whitespace before `//` on the import line is prepended to every line of the imported file, so a partial written at column 0 lines up with where it is imported. Leading and trailing whitespace of the imported file as a whole is trimmed first.
 - **Duplicates.** There is no de-duplication: importing the same file twice inlines its content twice.
-- **Cycles.** Circular imports (a file that directly or indirectly imports itself) are not detected and make the CLI crash with `RangeError: Maximum call stack size exceeded`.
-- **Missing files.** If an imported file does not exist, the CLI exits with an `ENOENT` error and the output file for that target is not written.
+- **Cycles.** Circular imports (a file that directly or indirectly imports itself) are detected and reported with the import chain, e.g. `error: Circular import detected: firestore/a.rules -> firestore/b.rules -> firestore/a.rules`. The CLI exits with code 1.
+- **Missing files.** If an imported file does not exist, the CLI exits with code 1 and an error naming the missing path and the importing file and line, e.g. `error: Imported file not found: firestore/hero/missing.rules (imported as "./missing.rules" from firestore/hero/index.rules:3)`. A missing entry file (`main`) is reported as `Entry file not found`. The output file of the failing target is not written; targets processed before it have already been written.
 - Any file name or extension is allowed for partials; only the paths you reference are read.
 
 ### Doc comments
@@ -272,12 +277,12 @@ frb [options] [command]
 
 Reads `.frbrc.js`, resolves all imports and writes the output file(s).
 
-| Option            | Description                                                                                                                                                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--only <target>` | Bundle only one kind of rules: `firestore` (or `f`), or `storage` (or `s`; all storage targets). Without this option, or with any other value, both Firestore and all Storage targets are bundled.                                                                  |
-| `--doc <boolean>` | `true` or `false`. Overrides the `doc` setting of every target for this run. The value is parsed as JSON, so values other than `true` / `false` cause an error.                                                                                                     |
-| `--debug`         | Dry run: prints which rule types would be bundled and exits **without reading or writing any rules files**. Setting the environment variable `DEBUG=true` has the same effect. Note: the short form `-d` shown in `--help` does **not** enable this; use `--debug`. |
-| `-h, --help`      | Show help for the command.                                                                                                                                                                                                                                          |
+| Option            | Description                                                                                                                                                                                                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--only <target>` | Bundle only one kind of rules: `firestore` (or `f`), or `storage` (or `s`; all storage targets). Without this option, every configured target is bundled. Any other value is rejected with an error. If the selected kind is not configured, a warning is printed and nothing is bundled. |
+| `--doc <boolean>` | `true` or `false`. Overrides the `doc` setting of every target for this run. Any other value is rejected with an error.                                                                                                                                                                   |
+| `-d, --debug`     | Dry run: loads `.frbrc.js`, prints a table of the targets that would be bundled (entry file, output file, `doc`) and exits **without reading or writing any rules files**. Setting the environment variable `DEBUG=true` has the same effect.                                             |
+| `-h, --help`      | Show help for the command.                                                                                                                                                                                                                                                                |
 
 Examples:
 
@@ -300,15 +305,20 @@ npx frb bundle --doc false
 
 # Show which targets would be bundled, without writing anything
 npx frb bundle --debug
+npx frb bundle -d
 ```
 
 ### `help` (alias `h`)
 
-Prints a banner with the package, Node.js and OS versions. For usage information use `frb --help` or `frb bundle --help`.
+`frb help` prints a banner with the package, Node.js and OS versions followed by the list of commands (same as `frb --help`). `frb help bundle` prints the usage of the `bundle` command (same as `frb bundle --help`).
+
+Unknown commands are rejected with `error: unknown command '<name>'` (plus a suggestion such as `(Did you mean bundle?)`) and exit code 1.
 
 ### Output
 
 Progress is logged per file, e.g. `i  read rule: <path>` when a file starts being read and `✔  read rule: <path>` when it is done (on Windows `+` is used instead of `✔`). Paths in the log are relative to the project root.
+
+Errors (missing `.frbrc.js`, invalid configuration, missing or circular imports, invalid options) are printed to stderr as `error: <message>` and the process exits with code 1.
 
 There is no watch mode; run `frb bundle` again after changing your rules.
 

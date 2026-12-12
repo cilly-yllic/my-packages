@@ -1,9 +1,8 @@
 import { platform } from 'node:process'
 
+import { Command } from 'commander'
 import { cyan } from 'colorette'
 
-import { ActionArg } from '~types/command.js'
-import { HelpOptions } from '~types/options.js'
 import { logger } from '~utils/logger.js'
 import { get, ENVS } from '~utils/process.js'
 
@@ -17,23 +16,27 @@ const ASCII_ART = `
 
     `
 
-const VERSIONS = `
+const versions = () => `
   Firebase Rules Bundler: ${get(ENVS.PACKAGE_VERSION)}
   Node: ${process.versions.node}
   OS: ${platform} ${process.arch}
   `
 
-const show = () => {
+/** `help [command]`: prints the banner and versions, then the usage of the program or of `command`. */
+export const action = (program: Command, commandName?: string) => {
+  if (commandName) {
+    const command = program.commands.find(cmd => cmd.name() === commandName || cmd.aliases().includes(commandName))
+    if (!command) {
+      program.error(`error: unknown command '${commandName}'`)
+    }
+    command.outputHelp()
+    return
+  }
   logger.info(
     ASCII_ART.split('\n')
       .map(x => cyan(x))
       .join('\n')
   )
-  logger.info(VERSIONS)
-}
-
-export const action = async (_: ActionArg<HelpOptions>) => {
-  show()
-  // TODO
-  return
+  logger.info(versions())
+  program.outputHelp()
 }

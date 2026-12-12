@@ -5,15 +5,14 @@ import {
   Memo,
   Parser,
   TableConfig,
-  Typing,
   Validator,
   Colors,
   EndStatus,
   END_STATUSES,
   NextClose,
-  TableValidator,
   Answers,
   Done,
+  ValidateResult,
 } from './types.js'
 import { Paginator, PointerIndexes, ExtractedRow, ExtractedRows, Cell } from '~types/table.js'
 import { KeyMapRows } from './types/rows.js'
@@ -22,14 +21,38 @@ import { SetUseState, STATUSES } from '~types/inquirer.js'
 import { PARSE_TYPES, ParseType } from '~types/parse-types.js'
 import Table, { Cell as TableCell } from 'cli-table3'
 import cliCursor from 'cli-cursor'
-import { isStringNumbers } from 'my-gadgetry/type-check'
 import { onArrowKeyPress } from '~utils/table/arrow-key.js'
 import { isTrue, getCheckbox } from '~utils/common.js'
 import { Message } from '~types/chalk.js'
 
-export const hasEditableColumn = (columns: Column[]): boolean => {
-  return columns.filter(column => !('disabled' in column) || !column.disabled).length > 0
+/** `disabled: true` means read-only; `disabled: false` or no `disabled` means editable. */
+export const isDisabledColumn = (column: Column): boolean => column.disabled === true
+
+export const getDisableColumnIndexes = (columns: Column[]): number[] => {
+  return columns.reduce((acc: number[], column, i) => {
+    if (isDisabledColumn(column)) {
+      acc.push(i)
+    }
+    return acc
+  }, [])
 }
+
+export const hasEditableColumn = (columns: Column[]): boolean => {
+  return columns.some(column => !isDisabledColumn(column))
+}
+
+export const getFirstEditableColumnIndex = (columns: Column[]): number => {
+  return Math.max(
+    0,
+    columns.findIndex(column => !isDisabledColumn(column))
+  )
+}
+
+/** Text that can still become a number while typing: ASCII digits, an optional leading `-` and at most one `.`. */
+export const isPartialNumberText = (text: string): boolean => /^-?[0-9]*\.?[0-9]*$/.test(text)
+
+/** A complete number: ASCII digits, an optional leading `-` and at most one `.` (e.g. `-1`, `1.5`, `.5`, `1.`). */
+export const isNumberText = (text: string): boolean => /^-?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/.test(text)
 
 export const getColor = (
   _value: string,
@@ -61,15 +84,17 @@ export const getHeaders = (columns: TableConfig['columns']) => {
 }
 
 const getParser = (columnIndex: number, columns: Column[]): Parser => {
-  if ('parser' in columns[columnIndex] && columns[columnIndex].parser) {
-    return columns[columnIndex].parser
+  const parser = columns[columnIndex]?.parser
+  if (parser) {
+    return parser
   }
   return (txt: Cell, _rows: ExtractedRows, _memo: Memo) => txt
 }
 
 const getValidator = (columnIndex: number, { columns }: Memo): Validator => {
-  if ('validate' in columns[columnIndex] && columns[columnIndex].validate) {
-    return columns[columnIndex].validate
+  const column = columns[columnIndex]
+  if (column && !isDisabledColumn(column) && 'validate' in column && column.validate) {
+    return column.validate
   }
   return (_txt: Cell, _rows: ExtractedRows, _memo: Memo) => ({
     isValid: true,
@@ -82,6 +107,9 @@ const getKeyMapRows = (columns: Column[], rows: ExtractedRows, memo: Memo): KeyM
   for (let i = 0; i < rows.length; i++) {
     result.push({})
     for (let ii = 0; ii < (rows[i] || []).length; ii++) {
+      if (!(ii in columns)) {
+        continue
+      }
       const { value: key } = columns[ii]
       result[i][key] = getParser(ii, columns)(getRowValue(rows[i][ii], ii, columns), rows, memo)
     }
@@ -89,35 +117,35 @@ const getKeyMapRows = (columns: Column[], rows: ExtractedRows, memo: Memo): KeyM
   return result
 }
 
-export const updateRows = (
-  rows: ExtractedRows,
-  typing: Typing['current'],
-  pointerIndexes: PointerIndexes,
-  memo: Memo,
-  setRows: SetUseState<ExtractedRows>,
-  setMessages: SetUseState<Message[]>
-): void => {
-  const messages: Message[] = []
-  if (!(pointerIndexes.row in rows)) {
-    messages.push(error(`row index (${pointerIndexes.row}) not found`))
+/** Returns new rows with the text of one cell replaced (the cell's style wrapper is kept). */
+export const updateCell = (rows: ExtractedRows, { row, column }: PointerIndexes, text: string): ExtractedRows => {
+  if (!(row in rows) || !(column in rows[row])) {
+    return rows
   }
-  const rowColumns = rows[pointerIndexes.row]
-  if (!(pointerIndexes.column in rowColumns)) {
-    messages.push(error(`column index (${pointerIndexes.column}) not found`))
+  return rows.map((cells, i) => {
+    if (i !== row) {
+      return cells
+    }
+    return cells.map((cell, ii) => (ii === column ? { ...cell, text } : cell))
+  })
+}
+
+/** Validates the committed value of a cell: number format for `number` columns, then the column's `validate`. */
+export const validateCell = (rows: ExtractedRows, pointerIndexes: PointerIndexes, memo: Memo): ValidateResult => {
+  const text = getCellText(pointerIndexes, rows)
+  const type = getParseType(memo.columns, pointerIndexes.column)
+  if (type === PARSE_TYPES.number && text !== '' && !isNumberText(text)) {
+    return { isValid: false, message: error(`"${text}" is not a number.`) }
   }
-  const validateResult = getValidator(pointerIndexes.column, memo)(typing, rows, memo)
-  if (!validateResult.isValid) {
-    messages.push(validateResult.message)
+  const input = type === PARSE_TYPES.confirm ? isTrue(text) : text
+  return getValidator(pointerIndexes.column, memo)(input, rows, memo)
+}
+
+export const getCellText = ({ row, column }: PointerIndexes, rows: ExtractedRows): string => {
+  if (row in rows && column in rows[row]) {
+    return rows[row][column].text || ''
   }
-  if (messages.length) {
-    setMessages(messages)
-    return
-  }
-  rowColumns[pointerIndexes.column] = {
-    ...rowColumns[pointerIndexes.column],
-    text: `${typing}`,
-  }
-  setRows(rows)
+  return ''
 }
 
 export const getAnswer = (columns: Column[], rows: ExtractedRows, memo: Memo): Answers => {
@@ -156,12 +184,11 @@ const getTableCellValue = (text: ExtractedRow['text'], type?: ParseType) => {
 }
 
 const getRowValue = (value: ExtractedRow, columnIndex: number, columns: Column[]) => {
-  const type = 'type' in columns[columnIndex] ? columns[columnIndex].type : PARSE_TYPES.input
-  switch (type) {
+  switch (getParseType(columns, columnIndex)) {
     case PARSE_TYPES.confirm:
       return isTrue(value.text)
     case PARSE_TYPES.number:
-      return isStringNumbers(value.text) ? Number(value.text) : value.text
+      return isNumberText(value.text) ? Number(value.text) : value.text
     default:
       return value.text
   }
@@ -174,12 +201,12 @@ const getTableRowValue = (
   columns: Column[],
   rows: ExtractedRows,
   memo: Memo
-) => {
-  const type = 'type' in columns[columnIndex] ? columns[columnIndex].type : PARSE_TYPES.input
+): string => {
+  const type = getParseType(columns, columnIndex)
   if (isEditing) {
-    return getTableCellValue(value.text, type)
+    return `${getTableCellValue(value.text, type)}`
   }
-  return getParser(columnIndex, columns)(getTableCellValue(value.text, type), rows, memo)
+  return `${getParser(columnIndex, columns)(getTableCellValue(value.text, type), rows, memo)}`
 }
 
 export const getTable = (
@@ -193,7 +220,7 @@ export const getTable = (
     head: getHeaders(memo.columns),
   })
   for (let i = 0; i < rows.length; i++) {
-    if (i < indexFrom || (indexTo && i > indexTo)) {
+    if (i < indexFrom || (indexTo !== null && i > indexTo)) {
       continue
     }
     const columnValues: TableCell[] = []
@@ -202,7 +229,7 @@ export const getTable = (
       const _isEditable = isEditable(ii, memo)
       const _isSelected = isSelected(i, ii, pointerIndexes)
       const value = getTableRowValue(row, ii, _isSelected && isEditing, memo.columns, rows, memo)
-      const coloredValue = getColor(value, _isSelected, _isEditable, isEditing, memo.colors)
+      const coloredValue = getColor(row.attach(value), _isSelected, _isEditable, isEditing, memo.colors)
       columnValues.push({
         content: coloredValue,
         hAlign: 'center',
@@ -215,13 +242,17 @@ export const getTable = (
 }
 
 export const getParseType = (columns: Column[], columnIndex: number): ParseType => {
-  if (!(columnIndex in columns) || !('type' in columns[columnIndex])) {
+  if (!(columnIndex in columns)) {
     return PARSE_TYPES.input
   }
   return columns[columnIndex].type || PARSE_TYPES.input
 }
 
-export const getMessages = (isEditing: boolean, { escape }: NextClose, messages: TableConfig['messages']) => {
+export const getMessages = (
+  isEditing: boolean,
+  { escape }: NextClose,
+  messages: TableConfig['messages']
+): Message[] => {
   if (escape) {
     return [messages.escape]
   }
@@ -229,23 +260,6 @@ export const getMessages = (isEditing: boolean, { escape }: NextClose, messages:
     return [messages.confirm]
   }
   return []
-}
-
-export const clearTyping = (setState: SetUseState<Typing>) => {
-  setState({
-    current: '',
-    backup: '',
-  })
-}
-
-export const clear = (
-  setTyping: SetUseState<Typing>,
-  setEditing: SetUseState<boolean>,
-  setNextClose: SetUseState<NextClose>
-) => {
-  clearTyping(setTyping)
-  setEditing(false)
-  setNextClose({ escape: false })
 }
 
 export const onPointer = (
@@ -267,6 +281,6 @@ export const onPointer = (
   )
 }
 
-export const validTable = (rows: ExtractedRows, answers: Answers, config: TableConfig<TableValidator>, memo: Memo) => {
+export const validTable = (rows: ExtractedRows, answers: Answers, config: TableConfig, memo: Memo) => {
   return memo.validate(rows, answers, config, memo)
 }

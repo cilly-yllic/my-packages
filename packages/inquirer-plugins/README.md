@@ -25,13 +25,13 @@ The package is **ESM only** (`"type": "module"`); load it with `import`, not `re
 
 ## Entry points
 
-| Import path                          | Exports                                                                                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inquirer-plugins/table`             | `TablePlugin`: an editable table prompt. See the [Table plugin docs][md_hopper:inquirer-plugins-table].                                        |
-| `inquirer-plugins/types/table`       | Types: `Cell` (`number \| string \| boolean`), `Rows` (`Cell[][]`), `ExtractedRow`, `ExtractedRows`, `PageSize`, `Paginator`, `PointerIndexes` |
-| `inquirer-plugins/types/chalk`       | Types: `Message` (`string \| ChalkInstance`), `ExtractedAnsiText` (`{ text: string; attach: (v) => string }`)                                  |
-| `inquirer-plugins/types/inquirer`    | Types: `Answers<T>`, `DoneIf<T>`, `Done<T>`, `SetUseState<T>`. Value: `STATUSES` (`{ loading, idle, done }`)                                   |
-| `inquirer-plugins/types/parse-types` | Type: `ParseType` (`'input' \| 'number' \| 'confirm'`). Value: `PARSE_TYPES`                                                                   |
+| Import path                          | Exports                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inquirer-plugins/table`             | `TablePlugin`: an editable table prompt. See the [Table plugin docs][md_hopper:inquirer-plugins-table].                                                                                                                                                                                                    |
+| `inquirer-plugins/types/table`       | Types: `PartialTableConfig`, `TableConfig`, `Column` (`EditableColumn \| DisabledColumn`), `Answers`, `TableValidator`, `ColumnValidator`, `ColumnParser`, `ValidateResult`, `Messages`, `Colors`, `EndStatus`, `Cell`, `Rows`, `ExtractedRow`, `ExtractedRows`, `PageSize`, `Paginator`, `PointerIndexes` |
+| `inquirer-plugins/types/chalk`       | Types: `Message` (`string \| ChalkInstance`), `ExtractedAnsiText` (`{ text: string; attach: (v) => string }`)                                                                                                                                                                                              |
+| `inquirer-plugins/types/inquirer`    | Types: `Answers<T>`, `DoneIf<T>` (`{ status: 'confirmed' \| 'escaped'; data: T }`), `DoneStatus`, `Done<T>`, `SetUseState<T>`. Value: `STATUSES` (`{ loading, idle, done }`)                                                                                                                               |
+| `inquirer-plugins/types/parse-types` | Type: `ParseType` (`'input' \| 'number' \| 'confirm'`). Value: `PARSE_TYPES`                                                                                                                                                                                                                               |
 
 ## Usage
 

@@ -2,52 +2,42 @@ import { createPrompt, useState, useKeypress, useMemo, ValidationError, Status }
 import cliCursor from 'cli-cursor'
 import {
   PartialTableConfig,
-  TableConfig as _TableConfig,
+  TableConfig,
   DEFAULT_OPTIONS,
   END_STATUSES,
   Memo,
-  Typing,
+  Editing,
   NextClose,
-  TableValidator,
   Answers,
   Done,
 } from './table/types.js'
 import { Paginator, PointerIndexes, ExtractedRows } from '~types/table.js'
 import {
   hasEditableColumn,
-  updateRows,
+  getDisableColumnIndexes,
+  getFirstEditableColumnIndex,
   getTable,
   getParseType,
   getAnswer,
   onEnd,
   onEscape,
   getMessages,
-  clearTyping,
-  clear,
   onPointer,
   validTable,
   isEditable,
+  isPartialNumberText,
+  updateCell,
+  validateCell,
+  getCellText,
 } from './table/utils.js'
 import { STATUSES, DoneIf } from '~types/inquirer.js'
-import {
-  getBackspaceText,
-  getKeypressValue,
-  isUpKey,
-  isDownKey,
-  isRightKey,
-  isLeftKey,
-  isEscapeKey,
-  isSpaceKey,
-} from '~utils/keypress.js'
-import { getCellValue } from '~utils/table/cell.js'
+import { getBackspaceText, getKeypressValue, isSpaceKey } from '~utils/keypress.js'
 import { getExtractedAnsiRows } from '~utils/table/rows.js'
 import { isTrue } from '~utils/common.js'
-import { getPageCount } from '~utils/table/pagenate.js'
+import { getPageCount, paginate } from '~utils/table/pagenate.js'
 import { PARSE_TYPES } from '~types/parse-types.js'
 import { error } from '~utils/chalk.js'
 import { Message } from '~types/chalk.js'
-
-type TableConfig = _TableConfig<TableValidator>
 
 const mergeConfig = (config: PartialTableConfig): TableConfig => {
   return {
@@ -64,48 +54,23 @@ const mergeConfig = (config: PartialTableConfig): TableConfig => {
   }
 }
 
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+
 export const TablePlugin: ReturnType<typeof createPrompt<DoneIf<Answers>, PartialTableConfig>> = createPrompt(
   (_config: PartialTableConfig, done: Done) => {
     const config = mergeConfig(_config)
-
-    const [nextClose, setNextClose] = useState<NextClose>({
-      escape: false,
-    })
-    const [status, setStatus] = useState<Status>(STATUSES.idle)
-    const [rows, setRows] = useState<ExtractedRows>(getExtractedAnsiRows(config.rows))
-
-    const [typing, setTyping] = useState<Typing>({
-      current: '',
-      backup: '',
-    })
-    const [messages, setMessages] = useState<Message[]>([])
-    const [isEditing, setEditing] = useState<boolean>(false)
-    const [paginator, setPaginator] = useState<Paginator>({
-      indexFrom: 0,
-      indexTo: config.pageSize && config.pageSize > 0 ? config.pageSize - 1 : null,
-    })
-    const [pointerIndexes, setPointer] = useState<PointerIndexes>({
-      row: 0,
-      column: 0,
-    })
 
     const memo = useMemo<Memo>(() => {
       if (!hasEditableColumn(config.columns)) {
         throw new ValidationError('[table-plugin prompt] No editable column. All columns are not editable column.')
       }
-
-      const disableColumnIndexes = config.columns.reduce((acc: number[], column, i) => {
-        if ('disabled' in column) {
-          acc.push(i)
-        }
-        return acc
-      }, [])
       const maxRowIndex = config.rows.length - 1
-      const pageSize = config.pageSize || null
+      const pageSize = config.pageSize && config.pageSize > 0 ? config.pageSize : null
       return {
         maxRowIndex,
         maxColumnIndex: config.columns.length - 1,
-        disableColumnIndexes,
+        disableColumnIndexes: getDisableColumnIndexes(config.columns),
         columns: config.columns,
         pageSize,
         pageCount: getPageCount(maxRowIndex, pageSize),
@@ -115,105 +80,134 @@ export const TablePlugin: ReturnType<typeof createPrompt<DoneIf<Answers>, Partia
       }
     }, [config.rows, config.columns])
 
-    const [backupAnswers] = useState<Answers>(getAnswer(memo.columns, rows, memo))
+    const [nextClose, setNextClose] = useState<NextClose>({ escape: false })
+    const [status, setStatus] = useState<Status>(STATUSES.idle)
+    const [rows, setRows] = useState<ExtractedRows>(() => getExtractedAnsiRows(config.rows))
+    const [messages, setMessages] = useState<Message[]>([])
+    const [editing, setEditing] = useState<Editing | null>(null)
+    const [pointerIndexes, setPointer] = useState<PointerIndexes>(() => ({
+      row: 0,
+      column: getFirstEditableColumnIndex(memo.columns),
+    }))
+    const [paginator, setPaginator] = useState<Paginator>(() =>
+      paginate(pointerIndexes, memo.pageSize, memo.maxRowIndex)
+    )
+    const [backupAnswers] = useState<Answers>(() => getAnswer(memo.columns, rows, memo))
 
-    useKeypress(async key => {
+    const isEditing = editing !== null
+
+    useKeypress(key => {
       if (status !== STATUSES.idle) {
         return
       }
-      setStatus(STATUSES.loading)
-      setMessages([])
+      cliCursor.hide()
+      const nextMessages: Message[] = []
+      let escapeArmed = false
+      const cellText = getCellText(pointerIndexes, rows)
+      const type = getParseType(memo.columns, pointerIndexes.column)
+
+      // Finishes editing if the cell value is valid; otherwise keeps editing and shows the message.
+      const commit = (): boolean => {
+        if (!isEditing) {
+          return true
+        }
+        const result = validateCell(rows, pointerIndexes, memo)
+        if (!result.isValid) {
+          nextMessages.push(result.message)
+          return false
+        }
+        setEditing(null)
+        return true
+      }
+      const edit = (text: string) => {
+        if (!isEditing) {
+          setEditing({ backup: cellText })
+        }
+        setRows(updateCell(rows, pointerIndexes, text))
+      }
+
       switch (key.name) {
         case 'enter':
         case 'return': {
           if (isEditing) {
-            setEditing(false)
+            commit()
             break
           }
           const valid = validTable(rows, getAnswer(memo.columns, rows, memo), config, memo)
           if (!valid.isValid) {
-            setMessages([valid.message])
+            nextMessages.push(valid.message)
             break
           }
           onEnd(memo.columns, rows, memo, END_STATUSES.confirmed, setStatus, done)
-          break
+          return
         }
         case 'escape':
-          if (isEditing) {
-            updateRows(rows, typing.backup, pointerIndexes, memo, setRows, setMessages)
+          if (editing) {
+            setRows(updateCell(rows, pointerIndexes, editing.backup))
+            setEditing(null)
           } else if (nextClose.escape) {
             onEscape(backupAnswers, setStatus, done)
+            return
           } else {
-            setTyping({
-              current: '',
-              backup: '',
-            })
-            setNextClose({ escape: true })
+            escapeArmed = true
           }
-          setEditing(false)
-          break
-        case 'delete':
-          setTyping({
-            current: '',
-            backup: '',
-          })
-          break
-        case 'backspace':
-          setTyping({
-            ...typing,
-            current: getBackspaceText(`${typing.current}`),
-          })
           break
         case 'down':
         case 'up':
         case 'left':
         case 'right':
-          onPointer(key, pointerIndexes, setPointer, setPaginator, memo)
+          if (commit()) {
+            onPointer(key, pointerIndexes, setPointer, setPaginator, memo)
+          }
+          break
+        case 'delete':
+        case 'backspace':
+          if (!isEditable(pointerIndexes.column, memo)) {
+            nextMessages.push(error('this column is not editable.'))
+            break
+          }
+          if (type === PARSE_TYPES.confirm) {
+            break
+          }
+          edit(key.name === 'delete' ? '' : getBackspaceText(cellText))
           break
         default: {
           if (!isEditable(pointerIndexes.column, memo)) {
-            setMessages([error('this column is not editable.')])
+            nextMessages.push(error('this column is not editable.'))
             break
           }
-          if (!isEditing) {
-            typing.current = ''
-            typing.backup = getCellValue(pointerIndexes.column, pointerIndexes.row, rows)
-            setEditing(true)
+          if (type === PARSE_TYPES.confirm) {
+            if (isSpaceKey(key)) {
+              edit(`${!isTrue(cellText)}`)
+            }
+            break
           }
-          let current: string | boolean = `${typing.current}${getKeypressValue(key)}`
-          if (isSpaceKey(key) && getParseType(memo.columns, pointerIndexes.column) === PARSE_TYPES.confirm) {
-            current = !isTrue(getCellValue(pointerIndexes.column, pointerIndexes.row, rows))
-            clearTyping(setTyping)
-          } else {
-            setTyping({
-              ...typing,
-              current,
-            })
+          const value = getKeypressValue(key)
+          if (!value || key.ctrl || CONTROL_CHARS.test(value)) {
+            break
           }
-          updateRows(rows, current, pointerIndexes, memo, setRows, setMessages)
+          // The first character replaces the cell content; following characters are appended.
+          const text = isEditing ? `${cellText}${value}` : value
+          if (type === PARSE_TYPES.number && !isPartialNumberText(text)) {
+            nextMessages.push(error('only numbers (0-9, "-" and ".") can be entered.'))
+            break
+          }
+          edit(text)
           break
         }
       }
-      if (isUpKey(key) || isDownKey(key) || isRightKey(key) || isLeftKey(key)) {
-        clear(setTyping, setEditing, setNextClose)
-      } else if (!isEscapeKey(key)) {
-        setNextClose({ escape: false })
-      }
-      if (status === STATUSES.done) {
-        cliCursor.show()
-      } else {
-        cliCursor.hide()
-      }
-      if (status !== STATUSES.done) {
-        setStatus(STATUSES.idle)
-      }
+      setNextClose({ escape: escapeArmed })
+      setMessages(nextMessages)
     })
 
     const table = getTable(rows, pointerIndexes, isEditing, paginator, memo)
-    const contents = [config.title, config.description, table.toString()]
-
-    messages.push(...getMessages(isEditing, nextClose, memo.messages))
-    contents.push(...messages)
+    const contents: (Message | string)[] = [
+      config.title,
+      config.description,
+      table.toString(),
+      ...messages,
+      ...getMessages(isEditing, nextClose, memo.messages),
+    ]
 
     return contents.filter(Boolean).join('\n')
   }

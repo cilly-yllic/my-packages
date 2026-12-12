@@ -1,46 +1,37 @@
-import { PromiseExecutor, ExecutorContext, runExecutor as _runExecutor } from '@nx/devkit'
-import { OutputExecutorSchema } from './schema'
+import { type ExecutorContext, type PromiseExecutor, runExecutor as _runExecutor } from '@nx/devkit'
 
+import type { OutputExecutorSchema } from './schema'
+
+/** 実行順。前のターゲットが成功してから次を起動する */
+export const OUTPUT_TARGETS = ['build', 'replace-aliases', 'generator'] as const
+
+/**
+ * 対象プロジェクトの `build` → `replace-aliases` → `generator` を 1 つずつ順に実行する。
+ * 各ターゲットの完了（全結果）を待ってから次を起動し、失敗した時点で以降は実行せずに `success: false` を返す。
+ */
 const runExecutor: PromiseExecutor<OutputExecutorSchema> = async (
   options: OutputExecutorSchema,
   context: ExecutorContext
 ) => {
-  console.log('Executor ran for Output', context.projectName)
-  const buildResult = await _runExecutor({ project: context.projectName || '', target: 'build' }, options, context)
+  const project = context.projectName || ''
+  console.log('Executor ran for Output', project)
 
-  for await (const result of buildResult) {
-    if (!result.success) {
-      console.error('Build failed')
+  for (const target of OUTPUT_TARGETS) {
+    console.log(`Running ${target} task...`)
+    try {
+      const results = await _runExecutor({ project, target }, options, context)
+      for await (const result of results) {
+        if (!result.success) {
+          console.error(`${target} failed`)
+          return { success: false }
+        }
+      }
+    } catch (error) {
+      console.error(`${target} failed`, error)
       return { success: false }
     }
   }
 
-  console.log('Running replace-aliases task...')
-  const replaceAliasesResult = await _runExecutor(
-    { project: context.projectName || '', target: 'replace-aliases' },
-    options,
-    context
-  )
-
-  console.log('Running package-jsons task...')
-  const generatorResult = await _runExecutor(
-    { project: context.projectName || '', target: 'generator' },
-    options,
-    context
-  )
-
-  for await (const result of replaceAliasesResult) {
-    if (!result.success) {
-      console.error('replace aliases failed')
-      return { success: false }
-    }
-  }
-  for await (const result of generatorResult) {
-    if (!result.success) {
-      console.error('generator failed')
-      return { success: false }
-    }
-  }
   return {
     success: true,
   }

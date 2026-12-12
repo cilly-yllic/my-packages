@@ -1,25 +1,48 @@
-import { PromiseExecutor, ExecutorContext } from '@nx/devkit'
-import { GeneratorExecutorSchema } from './schema'
+import { join } from 'path'
 
-import { write } from './utils/generate-alias'
+import type { ExecutorContext, PromiseExecutor } from '@nx/devkit'
 
+import { loadGenerateAlias, normalizeOptions, resolveAliases } from './resolve-aliases'
+import type { GeneratorExecutorSchema } from './schema'
+
+/**
+ * プロジェクトのエントリごとに、ビルド出力を指す package.json を `<projectRoot>/<entry>/package.json` に書き出す。
+ * 列挙・書き出しには my-gadgetry の `dev-ops/package-generator/generate-alias` を使う。
+ */
 const runExecutor: PromiseExecutor<GeneratorExecutorSchema> = async (
   options: GeneratorExecutorSchema,
   context: ExecutorContext
 ) => {
-  console.log('Executor ran for Generator', options)
-  console.info(`Options: ${JSON.stringify(options, null, 2)}`)
-  // console.info(`context: ${JSON.stringify(context, null, 2)}`);
-  console.info('projectName', context.projectName)
-  console.info('cwd', context.cwd)
-  console.info('configurationName', context.configurationName)
-  console.info('root', context.root)
-  console.info(
-    'projectsConfigurations',
-    JSON.stringify(context.projectsConfigurations.projects[context.projectName as any].root, null, 2)
-  )
-  const projectRoot = context.projectsConfigurations.projects[context.projectName as any].root
-  write(projectRoot, context.projectName || '')
+  const projectName = context.projectName
+  const project = projectName ? context.projectsConfigurations?.projects[projectName] : undefined
+  if (!projectName || !project) {
+    console.error(`Project "${projectName}" not found`)
+    return { success: false }
+  }
+
+  const normalized = normalizeOptions(options, projectName)
+  const packageRoot = join(context.root, project.root)
+  console.log('Executor ran for Generator', projectName, normalized)
+
+  try {
+    const lib = await loadGenerateAlias()
+    const aliases = resolveAliases(lib, packageRoot, normalized)
+    const manifests = lib.writePackageJson(
+      packageRoot,
+      normalized.author,
+      normalized.name,
+      normalized.outputDir,
+      aliases,
+      normalized.ignoreDirectory
+    )
+    for (const { outputPath } of manifests) {
+      console.log(`  ${join(project.root, outputPath, 'package.json')}`)
+    }
+  } catch (error) {
+    console.error('generator failed', error)
+    return { success: false }
+  }
+
   return {
     success: true,
   }

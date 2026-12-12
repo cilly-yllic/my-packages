@@ -83,7 +83,9 @@
     },
     "output": {
       "dependsOn": [
-        "^output"
+        "^output",
+        "build",
+        "typecheck"
       ]
     }
   },

@@ -10,39 +10,53 @@ It is resolved by Nx as the npm workspace package `builder` (`plugins/*` is part
 
 ## Executors
 
-Defined in [`executors.json`](./executors.json). Both executors currently take no options (their `schema.json` has no properties).
+Defined in [`executors.json`](./executors.json).
 
 ### `builder:output`
 
-Runs the following targets of the current project:
+Runs the following targets of the current project one at a time, waiting for each to finish before starting the next:
 
-1. `build`: stops with `success: false` if the build fails.
+1. `build`
 2. `replace-aliases`: rewrites TypeScript path aliases in the build output. The workspace default in `nx.json` runs `tsc-alias -p '{projectRoot}/tsconfig.lib.json'`.
 3. `generator`: e.g. `builder:generator` below, or `nx:noop` when the project does not need it.
 
-It fails if any of these targets fails. Options given to the `output` target are passed through to those targets.
+It stops at the first target that fails (or throws) and returns `success: false` without running the rest. Options given to the `output` target are passed through to those targets. It takes no options of its own.
 
-`nx.json` sets `"dependsOn": ["^output"]` for both `output` and `test`, so the `output` of dependency projects runs first, and `nx release` runs `npx nx run-many -t output` as its `preVersionCommand`.
+`nx.json` sets `"dependsOn": ["^output", "build", "typecheck"]` for `output`: the `output` of dependency projects runs first, and the project's own `build` / `typecheck` tasks (which also write to `dist`) finish before `output` replaces the aliases, so they cannot overwrite the replaced files in the same run. `test` depends on `^output`, and `nx release` runs `npx nx run-many -t output` as its `preVersionCommand`.
 
 ### `builder:generator`
 
-Writes a `package.json` for each entry point so that subpath imports resolve to the build output:
+Writes a `package.json` for each entry point so that subpath imports resolve to the build output. Collecting and writing the files is done by `my-gadgetry/dev-ops/package-generator/generate-alias` (`getAliases`, `getAliasManifests`, `writePackageJson`).
 
-- Collects every file under `<projectRoot>/src/lib`, excluding paths that match `^_core`, `^_internal` or `\.json$`.
-- For each file (`.ts` stripped), e.g. `types/key-type`, it removes and recreates `<projectRoot>/types/key-type/` and writes:
+1. Collects every file under `<projectRoot>/<srcDir>` and strips `.ts` (`types/key-type.ts` → `types/key-type`).
+2. Skips paths that match any of `excludes`, and keeps only TypeScript modules (`<entry>.ts` must exist), so files such as `firestore.rules` or `README.md` are never entries.
+3. With `exportedOnly` (default), keeps only entries whose output directory is a subpath of the `exports` field of the project's `package.json` (e.g. `"./types/key-type"`). When the `package.json` has no `exports`, all entries are kept.
+4. Removes the output directories once, then writes for each entry, e.g. `<projectRoot>/types/key-type/package.json`:
 
-  ```json
-  {
-    "name": "@cilly/<projectName>-types-key-type",
-    "types": "../../dist/lib/types/key-type.d.ts",
-    "main": "../../dist/lib/types/key-type.js",
-    "sideEffects": false
-  }
-  ```
+   ```json
+   {
+     "name": "@cilly/<projectName>-types-key-type",
+     "types": "../../dist/lib/types/key-type.d.ts",
+     "main": "../../dist/lib/types/key-type.js",
+     "sideEffects": false
+   }
+   ```
 
-- A directory named `modules` is skipped in the output path (`src/lib/modules/foo.ts` is written to `<projectRoot>/foo/package.json`).
+   A path segment equal to `ignoreDirectory` is dropped from the output directory (`src/lib/modules/foo.ts` is written to `<projectRoot>/foo/package.json`). Output directories outside the project root (including through symbolic links) are rejected.
 
-The workspace root is taken from the current working directory, so run it through `nx` from the workspace root.
+The project root is resolved from the Nx workspace root (`context.root`), not from the current working directory.
+
+Options (all optional):
+
+| Option            | Default                                                                          | Description                                                                                                     |
+| ----------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `author`          | `@cilly`                                                                         | Scope of the generated `name`.                                                                                  |
+| `name`            | project name                                                                     | Package name used in the generated `name`.                                                                      |
+| `srcDir`          | `src/lib`                                                                        | Directory to collect the entries from, relative to the project root.                                            |
+| `outputDir`       | `dist/lib`                                                                       | Build output directory that `main` / `types` point to, relative to the project root.                            |
+| `excludes`        | `^_core`, `^_internal`, `\.json$`, `\.d$`, `\.(spec\|test)$`, `(^\|/)__tests__/` | Regular expressions tested against each entry (relative to `srcDir`, without `.ts`). Replaces the default list. |
+| `ignoreDirectory` | `modules`                                                                        | Path segment dropped from the output directory.                                                                 |
+| `exportedOnly`    | `true`                                                                           | Only write entries listed in the `exports` of the project's `package.json`.                                     |
 
 ## Usage
 
@@ -68,7 +82,7 @@ npx nx run <project>:output
 
 ## Building
 
-Nx loads the executors from `dist` (see `executors.json`), so the plugin must be built before running any target that uses it. CI does this right after `npm ci`:
+`executors.json` points to `dist`, so build the plugin before running any target that uses it. CI does this right after `npm ci`:
 
 ```bash
 npx nx build --project=plugins/builder
@@ -76,13 +90,15 @@ npx nx build --project=plugins/builder
 
 The `build` target uses `@nx/js:tsc` and outputs to `plugins/builder/dist` (non-TypeScript files such as `schema.json` are copied as assets).
 
+The plugin depends on the workspace package `my-gadgetry`, so `build` first builds `my-gadgetry` (`^build`). `builder:generator` loads `my-gadgetry/dev-ops/package-generator/generate-alias` with a dynamic `import()` when it runs (my-gadgetry is ESM only). The modules reachable from that entry use relative imports instead of the `~internal` / `~core` path aliases, so they work right after `my-gadgetry`'s `build`, before its `replace-aliases`. There is no build cycle: `my-gadgetry`'s own `output` target uses these executors, but its `generator` step runs after its own `build`.
+
 ## Running unit tests
 
 ```bash
 npx nx test builder
 ```
 
-Runs [Vitest](https://vitest.dev/). There are no spec files yet (`passWithNoTests: true`).
+Runs [Vitest](https://vitest.dev/). The specs are in `src/executors/*/__tests__`: the `output` spec mocks `runExecutor` to check the order and fail-fast behaviour, and the `generator` spec runs the executor against a temporary workspace (it imports the built `my-gadgetry`, which `test`'s `^output` dependency provides).
 
 <!-- MD_HOPPER: BEGIN_DEFINE_LINKS: -->
 

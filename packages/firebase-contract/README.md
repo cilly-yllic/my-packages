@@ -29,6 +29,20 @@ npm i -D firebase-contract
 
 Provides the `firebase-contract` (alias `fbc`) CLI and a programmatic API.
 
+### Requirements
+
+- **ESM only** (`"type": "module"`); the `.` and `./runtime` exports provide
+  ES modules only. No `engines` field is declared; the package is developed and
+  tested on Node.js 24 in this repository.
+- The package itself has no peer dependencies. The **generated code** imports
+  libraries that your project must install for the generators you use: `zod`
+  (`zod`, `firestore`, `unions`, `api-validation`), `class-validator`
+  (`api-dto`), and the Dart packages listed under
+  [Dart (Flutter) models](#dart-flutter-models).
+- `firebase-contract/runtime` has no dependencies, but the generated Data Connect
+  adapters (`data-connect-adapter`) import it at runtime. If you use them, install `firebase-contract`
+  as a regular dependency (`npm i firebase-contract`) instead of a devDependency.
+
 ## Quick start
 
 ```bash
@@ -821,3 +835,7 @@ const registry = createDefaultRegistry().register(openApi)
 
 Rules are independent `(ir) => Diagnostic[]` functions; pass a custom set to
 `validateIr(ir, rules)`.
+
+# License
+
+MIT

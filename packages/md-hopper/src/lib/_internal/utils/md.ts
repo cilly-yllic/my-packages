@@ -162,12 +162,15 @@ export const replaceToLink = (txt: string, inline: boolean, detail: Pick<Detail,
   if (txt.includes(`][${linkName}]`)) {
     return txt
   }
-  const match = INLINE_LINK_REG_EXP.exec(txt)
+  // インラインコードの中のリンク例（`[text](url)`）は既存のリンクとして扱わない
+  const match = INLINE_LINK_REG_EXP.exec(maskCode(txt))
   if (match) {
     const start = match.index
     const end = start + match[0].length
+    // マスク後も長さは同じなので、位置から元の文字列のリンクテキストを取り出す
+    const text = txt.slice(start + 1, start + 1 + match[1].length)
     // 既存のリンクだけを差し替え、前後の文字はそのまま残す
-    return `${txt.slice(0, start)}[${match[1]}][${linkName}]${txt.slice(end)}
+    return `${txt.slice(0, start)}[${text}][${linkName}]${txt.slice(end)}
 ${DIRECTIVE_PREFIX}${PROPERTIES.BEFORE_GENERATE_LINK} (${new Date().toLocaleString()})${PARAM_SEPARATOR} ${txt.replace(/--!?>/g, m => m.replace('--', '- -'))} ${END_COMMENT}
 `
   }

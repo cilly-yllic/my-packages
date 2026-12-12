@@ -189,6 +189,19 @@ describe('replaceToLink', () => {
     expect(result).toContain('BEFORE_GENERATE_LINK')
   })
 
+  it('ignores link examples inside inline code', () => {
+    const result = replaceToLink('Use `[text](url)` to link', true, target)
+    expect(result.split('\n')[0]).not.toContain('`[text][md_hopper:b]`')
+    expect(result).toContain('`[text](url)`')
+    expect(result).toContain('[md_hopper:b]')
+    expect(result).not.toContain('BEFORE_GENERATE_LINK')
+  })
+
+  it('replaces a real link even when inline code precedes it', () => {
+    const result = replaceToLink('`[a](b)` and [the docs](./docs/README.md)', true, target)
+    expect(result.split('\n')[0]).toBe('`[a](b)` and [the docs][md_hopper:b]')
+  })
+
   it('replaces a reference link and keeps the rest of the heading', () => {
     expect(replaceToLink('### [Table][old] (beta)', true, target).split('\n')[0]).toBe(
       '### [Table][md_hopper:b] (beta)'

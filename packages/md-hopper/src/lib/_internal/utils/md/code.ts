@@ -39,17 +39,32 @@ const getFenceEnd = (txt: string, lineEnd: number, fenceChar: string, fenceLengt
     const end = getLineEnd(txt, start)
     const line = splitQuote(txt.slice(start, end))
     if (line.depth < depth) {
-      return start - 1
+      return { end: start - 1, closed: false }
     }
     if (line.depth === depth && closeReg.test(line.rest)) {
-      return end
+      return { end, closed: true }
     }
     if (end >= txt.length) {
       break
     }
     start = end + 1
   }
-  return txt.length
+  return { end: txt.length, closed: false }
+}
+
+// 行頭の空白の幅（タブは 4 として数える）
+const getIndentWidth = (line: string) => {
+  let width = 0
+  for (const char of line) {
+    if (char === ' ') {
+      width += 1
+    } else if (char === '\t') {
+      width += 4 - (width % 4)
+    } else {
+      break
+    }
+  }
+  return width
 }
 
 /**
@@ -101,10 +116,15 @@ export const maskCode = (txt: string) => {
       const fence = FENCE_OPEN_REG_EXP.exec(rest)
       // バッククォートのフェンスは info string にバッククォートを含められない
       if (fence && !(fence[1][0] === '`' && fence[2].includes('`'))) {
-        const end = getFenceEnd(txt, lineEnd, fence[1][0], fence[1].length, depth)
-        mask(chars, i, end)
-        i = end
-        continue
+        const { end, closed } = getFenceEnd(txt, lineEnd, fence[1][0], fence[1].length, depth)
+        // 4 文字以上のインデントは、リスト内のフェンスか、インデントコードブロックの中の文字列のどちらか。
+        // 閉じフェンスがなければフェンスとはみなさない（インデントコードの中の ``` で文書の残りをマスクしないため）。
+        // 閉じフェンスがあれば、どちらの場合も範囲内はコードなのでマスクしてよい
+        if (closed || getIndentWidth(rest) < 4) {
+          mask(chars, i, end)
+          i = end
+          continue
+        }
       }
     }
     if (txt.startsWith(COMMENT_BEGIN, i)) {

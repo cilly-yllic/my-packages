@@ -25,6 +25,16 @@ describe('maskCode', () => {
     expect(masked).not.toContain('MD_HOPPER')
   })
 
+  it('does not treat an unclosed indented fence as a fence', () => {
+    // インデントコードブロックの中の ``` で、後ろの本物の directive を隠さない
+    const masked = maskCode(`text\n\n    \`\`\`js\n    code\n\n${DIRECTIVE}\n`)
+    expect(masked).toContain(DIRECTIVE)
+  })
+
+  it('masks a closed fence inside a tab-indented block', () => {
+    expect(maskCode(`- item\n\n\t\`\`\`\n\t${DIRECTIVE}\n\t\`\`\`\n`)).not.toContain('MD_HOPPER')
+  })
+
   it('masks an unclosed fence until the end of the text', () => {
     expect(maskCode(`\`\`\`\n${DIRECTIVE}\n`)).not.toContain('MD_HOPPER')
   })

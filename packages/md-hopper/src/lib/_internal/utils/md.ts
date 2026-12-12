@@ -187,9 +187,27 @@ const findLinkTarget = (path: string, id: string | undefined, details: Detail[])
   return details.find(d => d.path !== path && d.id === id)
 }
 
-const getLinkNextLineProperties = (fields: Record<string, string>): LinkNextLineProperties => ({
+/**
+ * directive の真偽値フィールドを読む。未指定・空は false、解釈できない値はエラーにする（typo を黙って false にしない）
+ */
+const getBooleanField = (fields: Record<string, string>, key: string, where: string) => {
+  const value = fields[key]
+  if (value === undefined || value === '') {
+    return false
+  }
+  const bool = parseBoolean(value)
+  if (bool === undefined) {
+    throw new Error(`invalid value in ${where}: ${key}: ${value} (expected true or false)`)
+  }
+  return bool
+}
+
+export const getLinkNextLineProperties = (
+  fields: Record<string, string>,
+  where = PROPERTIES.LINK_NEXT_LINE
+): LinkNextLineProperties => ({
   id: fields.id || '',
-  inline: parseBoolean(fields.inline) ?? false,
+  inline: getBooleanField(fields, 'inline', where),
 })
 
 const getLinkContent = (path: string, content: string, { id, inline }: LinkNextLineProperties, details: Detail[]) => {
@@ -213,9 +231,12 @@ const getLinkContent = (path: string, content: string, { id, inline }: LinkNextL
 
 const LINKS_PROPERTY_KEYS = ['all', 'linked', 'child', 'grandChild', 'parallel'] as const
 
-export const getEndLinksProperties = (fields: Record<string, string>): EndLinksProperties =>
+export const getEndLinksProperties = (
+  fields: Record<string, string>,
+  where = PROPERTIES.BEGIN_LINKS
+): EndLinksProperties =>
   LINKS_PROPERTY_KEYS.reduce((acc, key) => {
-    acc[key] = parseBoolean(fields[key]) ?? false
+    acc[key] = getBooleanField(fields, key, where)
     return acc
   }, {} as EndLinksProperties)
 
@@ -344,7 +365,13 @@ export const replaceContent = (md: string, detail: Detail, details: Detail[]) =>
       }
       case PROPERTIES.BEGIN_LINKS:
         // BEGIN_LINKS ごとに、そのブロック自身の条件で選ぶ
-        blockLinksDetails.push(getLinksByProperties(detail, getEndLinksProperties(section.fields), details))
+        blockLinksDetails.push(
+          getLinksByProperties(
+            detail,
+            getEndLinksProperties(section.fields, `${detail.path} ${section.property}`),
+            details
+          )
+        )
         break
     }
   }
@@ -357,13 +384,18 @@ export const replaceContent = (md: string, detail: Detail, details: Detail[]) =>
     const next = sections[i + 1]
     switch (section.property) {
       case PROPERTIES.LINK_NEXT_LINE: {
-        const content = getLinkContent(detail.path, section.content, getLinkNextLineProperties(section.fields), details)
+        const content = getLinkContent(
+          detail.path,
+          section.content,
+          getLinkNextLineProperties(section.fields, `${detail.path} ${section.property}`),
+          details
+        )
         results.push(`${section.header}${content}`)
         break
       }
       case PROPERTIES.BEGIN_LINKS: {
         const content = getLinksContent(
-          getEndLinksProperties(section.fields),
+          getEndLinksProperties(section.fields, `${detail.path} ${section.property}`),
           blockLinksDetails[blockIndex++],
           lineLinksDetails
         )
@@ -405,9 +437,12 @@ export const replace = (detail: Detail, details: Detail[]) => {
   return replaceContent(md, detail, details)
 }
 
-export const getLinkedMdDetail = (md: string): MdAttributes => {
+/**
+ * ID / TITLE / OUTPUT / LOCK を読む。LOCK が真偽値として解釈できなければエラーにする（`where` はメッセージ用のファイルパス）
+ */
+export const getLinkedMdDetail = (md: string, where = 'file'): MdAttributes => {
   const id = parseValue(getParam(md, 'ID'))
-  const lock = parseBoolean(parseValue(getParam(md, 'LOCK'))) ?? false
+  const lock = getBooleanField({ LOCK: parseValue(getParam(md, 'LOCK')) }, 'LOCK', where)
   const output = parseValue(getParam(md, 'OUTPUT'))
   return {
     id,

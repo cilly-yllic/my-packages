@@ -111,7 +111,7 @@ export const getPathDetails = (paths: string[], config: Pick<MdSettings, 'output
   for (const path of paths) {
     const md = readFileSync(path, 'utf-8')
     const dir = getParseDirPath(path)
-    const detail = getLinkedMdDetail(md)
+    const detail = getLinkedMdDetail(md, path)
     // OUTPUT も --output / CONFIG の output もなければ、読んだファイル自身に書き戻す
     const output = detail.output || config.output || basename(path)
     list.push({
@@ -176,12 +176,11 @@ export const action = async (args: Arg) => {
     return
   }
   const pathDetails = getPathDetails(paths, config, targetDir)
-  for (const pathDetail of pathDetails) {
-    if (pathDetail.lock) {
-      continue
-    }
-    const content = replace(pathDetail, pathDetails)
-    const writePath = pathDetail.outputPath
+  // directive の誤りで途中のファイルだけ書き換わらないよう、すべて組み立ててから書き込む
+  const results = pathDetails
+    .filter(pathDetail => !pathDetail.lock)
+    .map(pathDetail => ({ writePath: pathDetail.outputPath, content: replace(pathDetail, pathDetails) }))
+  for (const { writePath, content } of results) {
     success('write file: ', writePath)
     writeFileSync(writePath, content, 'utf-8')
   }

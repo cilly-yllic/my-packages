@@ -186,6 +186,21 @@ describe('link action', () => {
     expect(readme).toContain("[md_hopper:c1]: ./c%20%281%29/README.md 'Paren'")
   })
 
+  it('fails on an invalid boolean value without writing any file', async () => {
+    const readme = '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: ture\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n'
+    write(root, 'README.md', readme)
+    write(root, 'a/README.md', '# A\n')
+    await expect(run()).rejects.toThrow(`invalid value in ${join(root, 'README.md')} BEGIN_LINKS: child: ture`)
+    expect(read(root, 'README.md')).toBe(readme)
+    expect(read(root, 'a/README.md')).toBe('# A\n')
+  })
+
+  it('fails on an invalid LOCK value', async () => {
+    write(root, 'README.md', '<!-- MD_HOPPER: LOCK: ture -->\n# Root\n')
+    await expect(run()).rejects.toThrow(`invalid value in ${join(root, 'README.md')}: LOCK: ture`)
+    expect(read(root, 'README.md')).toBe('<!-- MD_HOPPER: LOCK: ture -->\n# Root\n')
+  })
+
   it('accepts a directory for -i', async () => {
     write(root, 'docs/README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n')
     write(root, 'docs/guide/README.md', '# Guide\n')

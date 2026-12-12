@@ -51,8 +51,8 @@ Notes:
 - `node_modules` is always excluded, whatever `exclude` contains.
 - `include` filters files only; directories are still traversed.
 - Patterns also match names starting with `.` (for example `**/*` matches `.github/README.md` when `-s false`).
-- Symbolic links to directories are not followed. Symbolic links to files are collected under the link's own path.
-- Entries that cannot be read (for example symbolic links whose target does not exist) are skipped.
+- Symbolic links (to files and to directories) are skipped; only regular files in real directories are collected.
+- Entries that cannot be read are skipped.
 - A per-file `OUTPUT` directive takes precedence over `--output`.
 - `-D 0` overrides a `depth` set in `CONFIG` (scan without limit).
 - `-s` accepts `true` / `false` (also `yes` / `no`, `on` / `off`, `1` / `0`); `-D` accepts a number of `0` or more. Other values stop the command with an error.
@@ -109,7 +109,7 @@ Rules for fields:
 
 - Each line is split at its first `:`, so values can contain `:` (for example a URL).
 - A ` # comment` at the end of a line is ignored: a `#` that follows a space and is followed by a space or the end of the line. A `#` inside a word (`C#`, `#1`) is part of the value. This also applies to the values of `ID`, `TITLE`, `OUTPUT` and `LOCK` (so a title cannot contain `#`).
-- Boolean fields accept `true` / `false`, `yes` / `no`, `on` / `off` and `1` / `0` (case-insensitive). In `BEGIN_LINKS` and `LINK_NEXT_LINE` any other value counts as `false`; in `CONFIG` it stops the command with an error.
+- Boolean fields accept `true` / `false`, `yes` / `no`, `on` / `off` and `1` / `0` (case-insensitive). An empty value means `false`. Any other value (for example a typo such as `ture`) stops the command with an error naming the file and the directive, before any file is written. This applies to `BEGIN_LINKS`, `LINK_NEXT_LINE`, `LOCK` and `CONFIG`.
 - Directives inside fenced code blocks (` ``` ` / `~~~`) and inline code are ignored.
 
 <pre><code>&lt;!-- MD_HOPPER: BEGIN_LINKS:
@@ -151,7 +151,7 @@ These describe the file itself and can be placed anywhere in it (usually at the 
 | `ID`      | path of the file          | Identifier of the file. Links to it are named `md_hopper:<ID>` and `LINK_NEXT_LINE` refers to it. Without `ID`, the path of the file relative to the scanned directory is used (e.g. `md_hopper:docs/README.md`; spaces, `%`, `[`, `]` and `\` are percent-encoded, and `~2`, `~3`, ... is added when it would clash with another ID, ignoring case). Duplicate IDs are reported as a warning. |
 | `TITLE`   | first heading of the file | Link text used by other files. Without `TITLE`, the first Markdown heading is used (or the first non-empty line outside the generated blocks if there is no heading), with the characters `[`, `]`, `(`, `)` and `:` removed. If that is empty, the `ID`.                                                                                                                                      |
 | `OUTPUT`  | the file itself           | File name, in the same directory, that the processed result is written to. When it differs from the file, the file itself is only read. Links from other files point to this output file. Without `OUTPUT`, `--output` / `CONFIG` `output` is used.                                                                                                                                            |
-| `LOCK`    | `false`                   | `true` / `false`. When `true` the file is never rewritten, but other files can still link to it.                                                                                                                                                                                                                                                                                               |
+| `LOCK`    | `false`                   | `true` / `false`. When `true` the file is never rewritten, but other files can still link to it. Any other value is an error.                                                                                                                                                                                                                                                                  |
 
 <pre><code>&lt;!-- MD_HOPPER: ID: my-package --&gt;
 &lt;!-- MD_HOPPER: TITLE: My Package --&gt;

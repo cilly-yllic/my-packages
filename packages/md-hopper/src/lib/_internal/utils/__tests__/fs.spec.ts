@@ -99,16 +99,10 @@ describe('getAllMdFiles', () => {
     expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
   })
 
-  it('collects symlinked files under their own path', () => {
+  it('does not collect symlinked files', () => {
     mkdirSync(join(root, 'linked'))
     symlinkSync(join(root, 'a', 'README.md'), join(root, 'linked', 'README.md'))
-    expect(list(['README.md'], root)).toEqual([
-      'README.md',
-      'a/README.md',
-      'a/b/README.md',
-      'dist/README.md',
-      'linked/README.md',
-    ])
+    expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
   })
 
   it('does not loop on symlinks to itself or an ancestor', () => {

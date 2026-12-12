@@ -45,7 +45,7 @@ const getAnswers = async (details: QuestionParam[]) => {
 }
 
 export const getQuestionParam = (settings: MdSettings, path: string, md: string, execDir = getExecDir()) => {
-  const detail = getLinkedMdDetail(md)
+  const detail = getLinkedMdDetail(md, path)
   return {
     ...detail,
     id: settings.id || getGenerateId(detail.id, settings, path, execDir),

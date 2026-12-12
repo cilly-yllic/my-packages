@@ -70,8 +70,11 @@ describe('getLinkedMdDetail', () => {
     expect(getLinkedMdDetail(md)).toEqual({ id: 'my-id', lock: true, output: 'CHANGELOG.md', title: 'Title' })
   })
 
-  it('does not throw on an invalid LOCK value', () => {
-    expect(getLinkedMdDetail('<!-- MD_HOPPER: LOCK: maybe -->').lock).toBe(false)
+  it('throws on an invalid LOCK value instead of treating it as false', () => {
+    expect(() => getLinkedMdDetail('<!-- MD_HOPPER: LOCK: ture -->', '/r/README.md')).toThrow(
+      'invalid value in /r/README.md: LOCK: ture (expected true or false)'
+    )
+    expect(getLinkedMdDetail('<!-- MD_HOPPER: LOCK: -->').lock).toBe(false)
   })
 })
 
@@ -154,13 +157,19 @@ describe('generated links are valid CommonMark', () => {
 
 describe('getEndLinksProperties', () => {
   it('reads booleans robustly', () => {
-    expect(getEndLinksProperties({ child: 'false # off', parallel: 'yes', all: 'foo' })).toEqual({
+    expect(getEndLinksProperties({ child: 'false # off', parallel: 'yes', all: '' })).toEqual({
       all: false,
       linked: false,
       child: false,
       grandChild: false,
       parallel: true,
     })
+  })
+
+  it('throws on an invalid value', () => {
+    expect(() => getEndLinksProperties({ child: 'ture' }, '/r/README.md BEGIN_LINKS')).toThrow(
+      'invalid value in /r/README.md BEGIN_LINKS: child: ture (expected true or false)'
+    )
   })
 })
 
@@ -309,6 +318,12 @@ describe('replaceContent', () => {
         '',
       ].join('\n')
     )
+  })
+
+  it('throws with the file and directive on an invalid boolean field', () => {
+    expect(() =>
+      replaceContent('<!-- MD_HOPPER: LINK_NEXT_LINE:\nid: a\ninline: maybe\n-->\nx\n', root, details)
+    ).toThrow('invalid value in /r/README.md LINK_NEXT_LINE: inline: maybe')
   })
 
   it('appends an empty definitions block on its own line', () => {

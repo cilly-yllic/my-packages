@@ -53,19 +53,17 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
       if (depth >= 1 && relative(rootDir, path).split(sep).length > depth) {
         continue
       }
-      const lstat = tryFs(() => lstatSync(path))
-      if (!lstat) {
+      // シンボリックリンクはファイル・ディレクトリとも扱わない（循環や、同じファイルを別のパスで二重に処理するのを避けるため）。
+      // stat できないもの、通常ファイル以外も飛ばす
+      const stat = tryFs(() => lstatSync(path))
+      if (!stat || stat.isSymbolicLink()) {
         continue
       }
-      if (lstat.isDirectory()) {
+      if (stat.isDirectory()) {
         walk(path)
         continue
       }
-      // シンボリックリンクはファイルを指すものだけを、そのリンクのパスで集める。
-      // ディレクトリへのリンクは辿らない（循環や、別名経由で同じファイルを二重に集めるのを避けるため）。
-      // リンク先がないものなど stat できないものは飛ばす
-      const stat = lstat.isSymbolicLink() ? tryFs(() => statSync(path)) : lstat
-      if (!stat || !stat.isFile()) {
+      if (!stat.isFile()) {
         continue
       }
       if (include.length > 0 && !isMatch(path, include)) {

@@ -67,17 +67,41 @@ export const removeParam = (md: string, param: string) => {
   return result
 }
 
-const GENERATED_BLOCK_REG_EXP = new RegExp(
-  `${BEGIN_COMMENT}\\s*${MD_HOPPER_COMMENT_PREFIX}\\s*${PARAM_SEPARATOR}\\s*BEGIN_(DEFINE_)?LINKS\\s*${PARAM_SEPARATOR}.*?${BEGIN_COMMENT}\\s*${MD_HOPPER_COMMENT_PREFIX}\\s*${PARAM_SEPARATOR}\\s*END_\\1LINKS\\s*${PARAM_SEPARATOR}.*?${END_COMMENT_PATTERN}`,
-  'gs'
-)
-
-const getRemovedComment = (txt: string) => txt.replace(COMMENT_REG_EXP, '')
-
-const getFirstLine = (txt: string) => {
-  const lines = txt.split('\n').filter(line => line.trim().length)
-  return lines.length ? lines[0].trim() : ''
+/**
+ * md-hopper が生成するリンク一覧・定義（BEGIN_LINKS / BEGIN_DEFINE_LINKS から次の directive まで）を取り除く。
+ * directive はコードを考慮して探すので、コード例の中の BEGIN_LINKS では何も消さない
+ */
+const removeGeneratedBlocks = (txt: string) => {
+  const [head, ...sections] = splitSections(txt)
+  return [
+    head,
+    ...sections.map(raw => {
+      const section = parseSection(raw)
+      return section.property === PROPERTIES.BEGIN_LINKS || section.property === PROPERTIES.BEGIN_DEFINE_LINKS
+        ? section.header
+        : raw
+    }),
+  ].join(DIRECTIVE_PREFIX)
 }
+
+/**
+ * HTML コメントを取り除く。コードの中の `<!--` はコメントとして扱わない。
+ * 元の文字列と、同じ位置をマスクした文字列の両方を返す
+ */
+const removeComments = (txt: string) => {
+  const masked = maskCode(txt)
+  let md = txt
+  let mdMasked = masked
+  for (const match of [...masked.matchAll(COMMENT_REG_EXP)].reverse()) {
+    const start = match.index as number
+    const end = start + match[0].length
+    md = `${md.slice(0, start)}${md.slice(end)}`
+    mdMasked = `${mdMasked.slice(0, start)}${mdMasked.slice(end)}`
+  }
+  return { md, masked: mdMasked }
+}
+
+const HEADING_REG_EXP = /^#+\s*./
 
 export const getTitle = (txt: string) => {
   const title = getParam(txt, 'TITLE')
@@ -85,9 +109,18 @@ export const getTitle = (txt: string) => {
     return title
   }
   // 見出しがないファイルで、md-hopper が生成したリンク一覧・定義をタイトルに使わない
-  const md = getRemovedComment(txt.replace(GENERATED_BLOCK_REG_EXP, ''))
-  const lines = md.split('\n').filter(line => /^#+\s*./.test(line))
-  const str = lines.length >= 1 ? lines[0].trim().replace(/^\s*#+\s*(.+)$/, '$1') : getFirstLine(md)
+  const { md, masked } = removeComments(removeGeneratedBlocks(txt))
+  const lines = md.split('\n')
+  const maskedLines = masked.split('\n')
+  // 見出し・最初の行はコードの外から探す（マスク後の行で判定し、元の行を使う）
+  let index = maskedLines.findIndex(line => HEADING_REG_EXP.test(line))
+  let str: string
+  if (index !== -1) {
+    str = lines[index].trim().replace(/^\s*#+\s*(.+)$/, '$1')
+  } else {
+    index = maskedLines.findIndex(line => line.trim().length)
+    str = index === -1 ? '' : lines[index].trim()
+  }
   return str.replace(/[[\]():]/g, '')
 }
 

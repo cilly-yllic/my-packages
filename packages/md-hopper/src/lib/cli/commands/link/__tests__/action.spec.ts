@@ -81,6 +81,26 @@ describe('link action', () => {
       ])
     })
 
+    it('keeps fallback IDs distinct after encoding and across letter case', () => {
+      write(root, 'a b/README.md', '# x\n')
+      write(root, 'a-b/README.md', '# y\n')
+      write(root, 'c%5D/README.md', '# z\n')
+      write(root, 'c]/README.md', '# w\n')
+      write(root, 'docs/README.md', '# docs\n')
+      write(root, 'other/README.md', '<!-- MD_HOPPER: ID: Docs/README.md -->\n')
+      const paths = ['a b', 'a-b', 'c%5D', 'c]', 'docs', 'other'].map(d => join(root, d, 'README.md'))
+      const ids = getPathDetails(paths, { output: '' }, root).map(d => d.id)
+      expect(ids).toEqual([
+        'a%20b/README.md',
+        'a-b/README.md',
+        'c%255D/README.md',
+        'c%5D/README.md',
+        'docs/README.md~2',
+        'Docs/README.md',
+      ])
+      expect(new Set(ids.map(id => id.toLowerCase())).size).toBe(ids.length)
+    })
+
     it('uses --output / CONFIG output for files without OUTPUT', () => {
       write(root, 'CHANGELOG.md', '# changes\n')
       const [d] = getPathDetails([join(root, 'CHANGELOG.md')], { output: 'GEN.md' }, root)

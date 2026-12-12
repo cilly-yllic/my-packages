@@ -86,6 +86,12 @@ describe('getAllMdFiles', () => {
     expect(list(['README.md'], root, { skipHidden: false, exclude: [join(root, '**/*')] })).toEqual([])
   })
 
+  it('skips dangling symlinks instead of failing', () => {
+    symlinkSync(join(root, 'missing'), join(root, 'a', 'dangling'))
+    symlinkSync(join(root, 'missing.md'), join(root, 'a', 'b', 'README.md.bak'))
+    expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
+  })
+
   it('does not loop on symlinks to itself or an ancestor', () => {
     symlinkSync(root, join(root, 'a', 'loop'))
     symlinkSync(join(root, 'a'), join(root, 'a', 'b', 'up'))

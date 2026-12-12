@@ -82,6 +82,32 @@ describe('getTitle', () => {
   })
 })
 
+describe('getTitle (code aware)', () => {
+  it('does not let a fenced BEGIN_LINKS example swallow the heading', () => {
+    const md = [
+      `${FENCE}html`,
+      '<!-- MD_HOPPER: BEGIN_LINKS:',
+      'child: true',
+      '-->',
+      FENCE,
+      '',
+      '# Real Title',
+      '',
+      '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->',
+      '- [Guide][md_hopper:guide]',
+      '<!-- MD_HOPPER: END_LINKS: -->',
+      '',
+    ].join('\n')
+    expect(getTitle(md)).toBe('Real Title')
+  })
+
+  it('ignores heading-like lines and comments inside code', () => {
+    const md = [`${FENCE}bash`, '# install', 'npm i', FENCE, 'Use `<!--` carefully.', '## Usage', ''].join('\n')
+    expect(getTitle(md)).toBe('Usage')
+    expect(getTitle([`${FENCE}`, '# not a title', FENCE, 'First paragraph', ''].join('\n'))).toBe('First paragraph')
+  })
+})
+
 describe('getEndLinksProperties', () => {
   it('reads booleans robustly', () => {
     expect(getEndLinksProperties({ child: 'false # off', parallel: 'yes', all: 'foo' })).toEqual({

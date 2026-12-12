@@ -52,6 +52,7 @@ Notes:
 - `include` filters files only; directories are still traversed.
 - Patterns also match names starting with `.` (for example `**/*` matches `.github/README.md` when `-s false`).
 - Symbolic links to directories are followed, but each real directory is scanned only once, so links to the directory itself or to a parent do not loop.
+- Entries that cannot be read (for example symbolic links whose target does not exist) are skipped.
 - A per-file `OUTPUT` directive takes precedence over `--output`.
 - `-D 0` overrides a `depth` set in `CONFIG` (scan without limit).
 - `-s` accepts `true` / `false` (also `yes` / `no`, `on` / `off`, `1` / `0`); `-D` accepts a number of `0` or more. Other values stop the command with an error.
@@ -145,12 +146,12 @@ depth: 3 # scan at most 3 levels
 
 These describe the file itself and can be placed anywhere in it (usually at the top). The first occurrence of each is used.
 
-| Directive | Default                   | Description                                                                                                                                                                                                                                                |
-| --------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ID`      | path of the file          | Identifier of the file. Links to it are named `md_hopper:<ID>` and `LINK_NEXT_LINE` refers to it. Without `ID`, the path of the file relative to the scanned directory is used (e.g. `md_hopper:docs/README.md`). Duplicate IDs are reported as a warning. |
-| `TITLE`   | first heading of the file | Link text used by other files. Without `TITLE`, the first Markdown heading is used (or the first non-empty line outside the generated blocks if there is no heading), with the characters `[`, `]`, `(`, `)` and `:` removed. If that is empty, the `ID`.  |
-| `OUTPUT`  | the file itself           | File name, in the same directory, that the processed result is written to. When it differs from the file, the file itself is only read. Links from other files point to this output file. Without `OUTPUT`, `--output` / `CONFIG` `output` is used.        |
-| `LOCK`    | `false`                   | `true` / `false`. When `true` the file is never rewritten, but other files can still link to it.                                                                                                                                                           |
+| Directive | Default                   | Description                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ID`      | path of the file          | Identifier of the file. Links to it are named `md_hopper:<ID>` and `LINK_NEXT_LINE` refers to it. Without `ID`, the path of the file relative to the scanned directory is used (e.g. `md_hopper:docs/README.md`; spaces, `%`, `[`, `]` and `\` are percent-encoded, and `~2`, `~3`, ... is added when it would clash with another ID, ignoring case). Duplicate IDs are reported as a warning. |
+| `TITLE`   | first heading of the file | Link text used by other files. Without `TITLE`, the first Markdown heading is used (or the first non-empty line outside the generated blocks if there is no heading), with the characters `[`, `]`, `(`, `)` and `:` removed. If that is empty, the `ID`.                                                                                                                                      |
+| `OUTPUT`  | the file itself           | File name, in the same directory, that the processed result is written to. When it differs from the file, the file itself is only read. Links from other files point to this output file. Without `OUTPUT`, `--output` / `CONFIG` `output` is used.                                                                                                                                            |
+| `LOCK`    | `false`                   | `true` / `false`. When `true` the file is never rewritten, but other files can still link to it.                                                                                                                                                                                                                                                                                               |
 
 <pre><code>&lt;!-- MD_HOPPER: ID: my-package --&gt;
 &lt;!-- MD_HOPPER: TITLE: My Package --&gt;

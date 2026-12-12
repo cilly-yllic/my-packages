@@ -83,7 +83,28 @@ const toFallbackId = (relativePath: string) =>
   relativePath
     .split(sep)
     .join('/')
-    .replace(/[[\]\\\s]/g, '-')
+    .replace(/[%[\]\\\s]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
+
+/**
+ * ID のないファイルの参照名を決める。
+ * 参照名に使えない文字（`%` `[` `]` `\` と空白）はパーセントエンコードし（元のパスが違えば結果も違う）、
+ * Markdown の参照名は大文字小文字を区別しないため、他の ID と大文字小文字違いで重なるときは `~2` などを付ける
+ */
+const assignFallbackIds = (list: PathInfo[], rootDir: string) => {
+  const used = new Set(list.filter(({ id }) => id).map(({ id }) => id.toLowerCase()))
+  for (const item of list) {
+    if (item.id) {
+      continue
+    }
+    const base = toFallbackId(relative(rootDir, item.path))
+    let id = base
+    for (let i = 2; used.has(id.toLowerCase()); ++i) {
+      id = `${base}~${i}`
+    }
+    used.add(id.toLowerCase())
+    item.id = id
+  }
+}
 
 export const getPathDetails = (paths: string[], config: Pick<MdSettings, 'output'>, rootDir: string) => {
   const list: PathInfo[] = []
@@ -93,19 +114,17 @@ export const getPathDetails = (paths: string[], config: Pick<MdSettings, 'output
     const detail = getLinkedMdDetail(md)
     // OUTPUT も --output / CONFIG の output もなければ、読んだファイル自身に書き戻す
     const output = detail.output || config.output || basename(path)
-    const relativePath = relative(rootDir, path)
-    // ID がないファイルは、起点からの相対パスで参照名が重ならないようにする
-    const id = detail.id || toFallbackId(relativePath)
     list.push({
       ...detail,
-      id,
       path,
       dir,
-      title: detail.title || relativePath,
+      title: detail.title || relative(rootDir, path),
       output,
       outputPath: join(dir, output),
     })
   }
+  // ID がないファイルは、起点からの相対パスで参照名が重ならないようにする
+  assignFallbackIds(list, rootDir)
   warnDuplicateIds(list)
   return classify(list)
 }

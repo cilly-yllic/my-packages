@@ -22,6 +22,14 @@ export interface MdFilesOptions {
 }
 
 // skip-hidden: false のときに `.github` などにもパターンが当たるよう dot: true で照合する（true のときは隠しファイルを先に除外済み）
+const tryFs = <T>(fn: () => T): T | undefined => {
+  try {
+    return fn()
+  } catch {
+    return undefined
+  }
+}
+
 const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => minimatch(path, pattern, { dot: true }))
 
 /**
@@ -35,12 +43,13 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
   // シンボリックリンクの循環で同じディレクトリを辿り続けないよう、実体パスで訪問済みを記録する
   const visited = new Set<string>()
   const walk = (dir: string) => {
-    const real = realpathSync(dir)
-    if (visited.has(real)) {
+    // 読めないディレクトリ（権限がない・途中で消えたなど）は飛ばし、走査全体は止めない
+    const real = tryFs(() => realpathSync(dir))
+    if (!real || visited.has(real)) {
       return
     }
     visited.add(real)
-    for (const name of readdirSync(dir)) {
+    for (const name of tryFs(() => readdirSync(dir)) || []) {
       const path = `${dir}/${name}`
       if (name === 'node_modules' || (skipHidden && name.startsWith('.'))) {
         continue
@@ -51,8 +60,16 @@ export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdF
       if (depth >= 1 && relative(rootDir, path).split(sep).length > depth) {
         continue
       }
-      if (statSync(path).isDirectory()) {
+      // リンク先のないシンボリックリンクなど stat できないエントリは飛ばす
+      const stat = tryFs(() => statSync(path))
+      if (!stat) {
+        continue
+      }
+      if (stat.isDirectory()) {
         walk(path)
+        continue
+      }
+      if (!stat.isFile()) {
         continue
       }
       if (include.length > 0 && !isMatch(path, include)) {

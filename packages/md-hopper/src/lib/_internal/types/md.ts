@@ -31,7 +31,7 @@ export interface Detail extends PathInfo, PathDepthClassify {}
 
 export interface LinkNextLineProperties {
   id: string
-  inline: true
+  inline: boolean
 }
 
 export interface EndLinksProperties {

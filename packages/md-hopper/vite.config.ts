@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { resolve } from 'path'
 
 export default defineConfig(() => ({
   root: __dirname,
@@ -8,6 +9,13 @@ export default defineConfig(() => ({
   // worker: {
   //  plugins: [ nxViteTsPaths() ],
   // },
+  resolve: {
+    alias: {
+      '~internal': resolve(__dirname, './src/lib/_internal'),
+      '~types': resolve(__dirname, './src/lib/_internal/types'),
+      '~utils': resolve(__dirname, './src/lib/_internal/utils'),
+    },
+  },
   test: {
     passWithNoTests: true,
     watch: false,

@@ -1,4 +1,4 @@
-import { parse, relative, dirname } from 'path'
+import { parse, relative, dirname, sep, isAbsolute } from 'path'
 import { fileURLToPath } from 'url'
 
 // export const getProjectRootPath = () => {
@@ -49,25 +49,33 @@ export type DepthType = (typeof DEPTH_TYPES)[keyof typeof DEPTH_TYPES]
  * @param isTypeFromThisDir
  */
 export const getDepthType = (thisDir: string, isTypeFromThisDir: string): DepthType => {
-  if (thisDir === isTypeFromThisDir) {
+  const fromBase = getDescendantDepth(isTypeFromThisDir, thisDir)
+  if (fromBase === 0) {
     return DEPTH_TYPES.parallel
   }
-  const thisDirSeparators = thisDir.split('/')
-  const isTypeFromThisDirSeparators = isTypeFromThisDir.split('/')
-  if (thisDir.startsWith(isTypeFromThisDir)) {
-    if (thisDirSeparators.length - isTypeFromThisDirSeparators.length === 1) {
-      return DEPTH_TYPES.child
-    } else {
-      return DEPTH_TYPES.grandchild
-    }
-  } else if (isTypeFromThisDir.startsWith(thisDir)) {
-    if (isTypeFromThisDirSeparators.length - thisDirSeparators.length === 1) {
-      return DEPTH_TYPES.parent
-    } else {
-      return DEPTH_TYPES.ancestor
-    }
+  if (fromBase !== null) {
+    return fromBase === 1 ? DEPTH_TYPES.child : DEPTH_TYPES.grandchild
+  }
+  const fromThis = getDescendantDepth(thisDir, isTypeFromThisDir)
+  if (fromThis !== null) {
+    return fromThis === 1 ? DEPTH_TYPES.parent : DEPTH_TYPES.ancestor
   }
   return DEPTH_TYPES.different
+}
+
+/**
+ * `dir` が `base` と同じか配下にあるとき、何階層下か（同じなら 0）を返す。配下でなければ null。
+ * 文字列の前方一致ではなくパスのセグメントで比べるため、`/a` と `/ab/x` は親子にならない
+ */
+export const getDescendantDepth = (base: string, dir: string): number | null => {
+  const rel = relative(base, dir)
+  if (rel === '') {
+    return 0
+  }
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return null
+  }
+  return rel.split(sep).length
 }
 
 export const getRelative = (dir: string, path: string) => relative(dir, path)

@@ -14,9 +14,12 @@ export const init = (commandClass: CommandClass<CommandOptions, MdSettings>) => 
     .option(`${OPTIONS.include} <strings>`, 'include dirs (default: [] (all files))')
     .option(`${OPTIONS.exclude} <strings>`, 'ignore dirs (default: node_modules only)')
     .option(`${OPTIONS.filenames} <strings>`, 'filenames (default: README.md only)')
-    .option(`${OPTIONS.output} <filename>`, 'output filename (default: README.md (replace))')
-    .option(`${OPTIONS.input} <filename>`, 'target root filename (default: README.md)')
-    .option(`${OPTIONS.depth} <filename>`, 'depth level more than 0')
+    .option(`${OPTIONS.output} <filename>`, 'output filename for files without OUTPUT (default: the file itself)')
+    .option(
+      `${OPTIONS.input} <filename>`,
+      'target root filename, or a directory containing README.md (default: README.md)'
+    )
+    .option(`${OPTIONS.depth} <number>`, 'max scan depth (default: 0 = unlimited)')
     .action(options => {
       return action(options)
     })

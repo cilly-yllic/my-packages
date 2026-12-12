@@ -21,10 +21,10 @@ export interface CommandOptions {
   input?: string
   output?: string
   idGen?: GenerateType
-  depth?: number
+  depth?: number | string
   id?: string
-  lock?: boolean
-  skipHidden?: boolean
+  lock?: boolean | string
+  skipHidden?: boolean | string
   title?: string
 }
 

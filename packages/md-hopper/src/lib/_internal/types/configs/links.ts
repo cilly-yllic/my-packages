@@ -1,12 +1,12 @@
 export interface CommandOptions {
   debug?: boolean
-  skipHidden?: boolean
+  skipHidden?: boolean | string
   include?: string
   exclude?: string
   filenames?: string
   input?: string
   output?: string
-  depth?: string
+  depth?: string | number
 }
 
 export interface MdSettings {

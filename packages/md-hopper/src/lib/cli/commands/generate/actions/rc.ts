@@ -33,7 +33,11 @@ export const exec = (settings: MdSettings) => {
     const [optKey, mdKey] = keyValue as [KeyOfSetting, keyof LinkMdSettings]
     const value = settings[optKey] as LinkMdSettings[typeof mdKey]
     const isArr = isArray(value)
-    if (!value || (isArr && !(value as string[]).length)) {
+    // skip-hidden: false も書けるよう、false は捨てない（depth の 0 は既定値なので書かない）
+    if (value === undefined || value === null || value === '' || (optKey === 'depth' && value === 0)) {
+      return acc
+    }
+    if (isArr && !(value as string[]).length) {
       return acc
     }
     acc[mdKey] = isArr ? (value as string[]).join(',') : `${value}`

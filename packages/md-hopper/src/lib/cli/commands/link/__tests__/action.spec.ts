@@ -162,6 +162,23 @@ describe('link action', () => {
     expect(read(root, 'README.md')).toBe(readme)
   })
 
+  it('fails when several inputs share one output, without writing any file', async () => {
+    const readme = '<!-- MD_HOPPER: CONFIG:\nfilenames: README.md,CHANGELOG.md\n-->\n# Root\n'
+    write(root, 'README.md', readme)
+    write(root, 'CHANGELOG.md', '# Changelog\n')
+    await expect(run({ output: 'OUT.md' })).rejects.toThrow('multiple files are written to the same output')
+    expect(existsSync(join(root, 'OUT.md'))).toBe(false)
+    expect(read(root, 'README.md')).toBe(readme)
+  })
+
+  it('fails when the output of one input is another input file', async () => {
+    const readme = '<!-- MD_HOPPER: CONFIG:\nfilenames: README.md,CHANGELOG.md\n-->\n# Root\n'
+    write(root, 'README.md', readme)
+    write(root, 'CHANGELOG.md', '<!-- MD_HOPPER: OUTPUT: README.md -->\n# Changelog\n')
+    await expect(run()).rejects.toThrow(/multiple files are written to the same output|is another input file/)
+    expect(read(root, 'README.md')).toBe(readme)
+  })
+
   it('does not link through a symlinked directory', async () => {
     write(root, 'README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nall: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n')
     write(root, 'docs/README.md', '<!-- MD_HOPPER: ID: docs -->\n# Docs\n')

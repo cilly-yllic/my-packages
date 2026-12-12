@@ -141,6 +141,28 @@ const warnDuplicateIds = (list: PathInfo[]) => {
   }
 }
 
+/**
+ * 書き込み先の重複を書き込み前に検出する。
+ * 複数の入力が同じファイルに出力する場合や、出力先が別の入力ファイルである場合は、結果や元の内容が失われるのでエラーにする。
+ */
+export const assertDistinctOutputs = (targets: { path: string; outputPath: string }[], inputPaths: string[]) => {
+  const byOutput = new Map<string, string[]>()
+  for (const { path, outputPath } of targets) {
+    byOutput.set(outputPath, [...(byOutput.get(outputPath) || []), path])
+  }
+  for (const [outputPath, sources] of byOutput) {
+    if (sources.length > 1) {
+      throw new Error(
+        `multiple files are written to the same output ${outputPath}: ${sources.join(', ')}. Set OUTPUT for each file.`
+      )
+    }
+    const [source] = sources
+    if (outputPath !== source && inputPaths.includes(outputPath)) {
+      throw new Error(`the output of ${source} is another input file ${outputPath}. Set a different OUTPUT.`)
+    }
+  }
+}
+
 export const action = async (args: Arg) => {
   const isDebug = args.options.debug
   if (isDebug) {
@@ -180,6 +202,10 @@ export const action = async (args: Arg) => {
   const results = pathDetails
     .filter(pathDetail => !pathDetail.lock)
     .map(pathDetail => ({ writePath: pathDetail.outputPath, content: replace(pathDetail, pathDetails) }))
+  assertDistinctOutputs(
+    pathDetails.filter(pathDetail => !pathDetail.lock),
+    pathDetails.map(pathDetail => pathDetail.path)
+  )
   for (const { writePath, content } of results) {
     success('write file: ', writePath)
     writeFileSync(writePath, content, 'utf-8')

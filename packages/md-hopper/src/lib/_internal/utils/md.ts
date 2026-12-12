@@ -1,4 +1,5 @@
 import { readFileSync } from 'fs'
+import { dirname } from 'path'
 
 import {
   MdAttributes,
@@ -162,8 +163,12 @@ export const replaceToLink = (txt: string, inline: boolean, detail: Pick<Detail,
   if (txt.includes(`][${linkName}]`)) {
     return txt
   }
-  // インラインコードの中のリンク例（`[text](url)`）は既存のリンクとして扱わない
-  const match = INLINE_LINK_REG_EXP.exec(maskCode(txt))
+  // インラインコードの中のリンク例（`[text](url)`）は既存のリンクとして扱わない。
+  // マスクした部分（コード）にまたがる一致もリンクではないので飛ばす
+  const masked = maskCode(txt)
+  const match = [...masked.matchAll(new RegExp(INLINE_LINK_REG_EXP.source, 'g'))].find(
+    m => txt.slice(m.index, m.index + m[0].length) === m[0]
+  )
   if (match) {
     const start = match.index
     const end = start + match[0].length
@@ -379,7 +384,8 @@ export const replaceContent = (md: string, detail: Detail, details: Detail[]) =>
     }
   }
   const linksDetails = uniqueDetails(blockLinksDetails.flat())
-  const defineLinksContent = getDefineLinksContent(detail.dir, linksDetails, lineLinksDetails)
+  // OUTPUT で別のディレクトリに書き出す場合もあるので、リンク先は出力先のディレクトリから計算する
+  const defineLinksContent = getDefineLinksContent(dirname(detail.outputPath), linksDetails, lineLinksDetails)
 
   const results: string[] = [head]
   let blockIndex = 0

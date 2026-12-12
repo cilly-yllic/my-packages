@@ -202,6 +202,11 @@ describe('replaceToLink', () => {
     expect(result.split('\n')[0]).toBe('`[a](b)` and [the docs][md_hopper:b]')
   })
 
+  it('does not treat text spanning inline code as link text', () => {
+    const result = replaceToLink('[note `x` and [the docs](./docs/README.md)', true, target)
+    expect(result.split('\n')[0]).toBe('[note `x` and [the docs][md_hopper:b]')
+  })
+
   it('replaces a reference link and keeps the rest of the heading', () => {
     expect(replaceToLink('### [Table][old] (beta)', true, target).split('\n')[0]).toBe(
       '### [Table][md_hopper:b] (beta)'

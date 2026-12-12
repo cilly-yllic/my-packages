@@ -179,6 +179,17 @@ describe('link action', () => {
     expect(read(root, 'README.md')).toBe(readme)
   })
 
+  it('resolves link destinations from the output directory', async () => {
+    write(
+      root,
+      'README.md',
+      '<!-- MD_HOPPER: OUTPUT: docs/INDEX.md -->\n# Root\n<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n'
+    )
+    write(root, 'a/README.md', '<!-- MD_HOPPER: ID: a -->\n# A\n')
+    await run()
+    expect(read(root, 'docs/INDEX.md')).toContain("[md_hopper:a]: ../a/README.md 'A'")
+  })
+
   it('does not link through a symlinked directory', async () => {
     write(root, 'README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nall: true\n-->\n<!-- MD_HOPPER: END_LINKS: -->\n')
     write(root, 'docs/README.md', '<!-- MD_HOPPER: ID: docs -->\n# Docs\n')

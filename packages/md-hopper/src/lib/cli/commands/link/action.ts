@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from 'fs'
-import { join, basename, relative, sep } from 'path'
+import { mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { join, basename, dirname, relative, sep } from 'path'
 
 import { ActionArg } from '~types/command.js'
 import { CommandOptions, MdSettings } from '~types/configs/links.js'
@@ -208,6 +208,7 @@ export const action = async (args: Arg) => {
   )
   for (const { writePath, content } of results) {
     success('write file: ', writePath)
+    mkdirSync(dirname(writePath), { recursive: true })
     writeFileSync(writePath, content, 'utf-8')
   }
   success('=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-')

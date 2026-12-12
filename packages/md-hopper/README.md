@@ -102,17 +102,23 @@ mdhop link
 child: true
 grandChild: true
 --&gt;
-[Documentation][md_hopper:docs]
-[Getting Started Guide][md_hopper:guide]
+
+- [Documentation][md_hopper:docs]
+- [Getting Started Guide][md_hopper:guide]
+
 &lt;!-- MD_HOPPER: END_LINKS: --&gt;
+
 &lt;!-- MD_HOPPER: BEGIN_DEFINE_LINKS: --&gt;
+
 [md_hopper:docs]: ./docs/README.md 'Documentation'
 [md_hopper:guide]: ./docs/guide/README.md 'Getting Started Guide'
+
 &lt;!-- MD_HOPPER: END_DEFINE_LINKS: --&gt;
 </code></pre>
 
 A few things to notice:
 
+- The links are written as a Markdown list, so they render as a list.
 - The link text is the `TITLE` directive if present (`Documentation`), otherwise the first heading of the file (`Getting Started Guide`).
 - `child: true` lists files exactly one directory below, `grandChild: true` lists files two or more directories below.
 - The definitions block was appended because the file did not have one yet. Every other scanned file that is not locked is rewritten too; files without links simply get an empty `BEGIN_DEFINE_LINKS` / `END_DEFINE_LINKS` block at the end.
@@ -122,23 +128,25 @@ A few things to notice:
 
 ## Directives
 
-Every directive is an HTML comment that starts with `MD_HOPPER:` followed by the directive name and a colon. Directives with several fields put one `key: value` pair per line:
+Every directive is an HTML comment that starts with `MD_HOPPER:` followed by the directive name and a colon. Directives with several fields put one `key: value` pair per line; a trailing ` # comment` is ignored:
 
 <pre><code>&lt;!-- MD_HOPPER: ID: my-package --&gt;
 
 &lt;!-- MD_HOPPER: BEGIN_LINKS:
-child: true
+child: true # files one directory below
 parallel: true
 --&gt;
 </code></pre>
 
+Directives inside fenced code blocks and inline code are ignored, so you can show examples in a normal ` ``` ` block.
+
 | Directive                                 | Where              | Purpose                                                                                                              |
 | ----------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `ID`                                      | any file           | Identifier used in the generated link names (`md_hopper:<id>`). Give every file a unique one.                        |
+| `ID`                                      | any file           | Identifier used in the generated link names (`md_hopper:<id>`). Without it, the path from the scanned directory.     |
 | `TITLE`                                   | any file           | Link text used when other files link to this file. Defaults to the first heading.                                    |
-| `OUTPUT`                                  | any file           | File name (in the same directory) the processed result is written to. Defaults to `README.md`.                       |
+| `OUTPUT`                                  | any file           | File name (in the same directory) the processed result is written to. Defaults to the file itself.                   |
 | `LOCK`                                    | any file           | `true` prevents this file from being rewritten. Other files can still link to it.                                    |
-| `CONFIG`                                  | root (input) file  | Scan settings: `skip-hidden`, `include`, `exclude`, `filenames`, `depth`.                                            |
+| `CONFIG`                                  | root (input) file  | Scan settings: `skip-hidden`, `include`, `exclude`, `filenames`, `depth`, `output`.                                  |
 | `LINK_NEXT_LINE`                          | any file           | Turns the next non-empty line into a link to the file with the given `id`.                                           |
 | `BEGIN_LINKS` / `END_LINKS`               | any file           | The area between them is replaced with a list of links (`all`, `linked`, `child`, `grandChild`, `parallel`).         |
 | `BEGIN_DEFINE_LINKS` / `END_DEFINE_LINKS` | any file (managed) | The area between them is replaced with the link reference definitions. Appended at the end of the file when missing. |

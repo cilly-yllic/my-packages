@@ -1,0 +1,70 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join, relative } from 'path'
+
+import { getAllMdFiles } from '../fs.js'
+
+const touch = (root: string, path: string) => {
+  const full = join(root, path)
+  mkdirSync(dirname(full), { recursive: true })
+  writeFileSync(full, '# x\n')
+}
+
+describe('getAllMdFiles', () => {
+  let tmp: string
+  // 起点より上に `.` で始まるディレクトリがある構成
+  let root: string
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'md-hopper-fs-'))
+    root = join(tmp, '.config', 'project')
+    for (const path of [
+      'README.md',
+      'CHANGELOG.md',
+      'a/README.md',
+      'a/b/README.md',
+      '.github/README.md',
+      'a/.hidden/README.md',
+      'node_modules/pkg/README.md',
+      'a/node_modules/pkg/README.md',
+      'dist/README.md',
+    ]) {
+      touch(root, path)
+    }
+  })
+
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true })
+  })
+
+  const list = (...args: Parameters<typeof getAllMdFiles>) =>
+    getAllMdFiles(...args)
+      .map(path => relative(root, path))
+      .sort()
+
+  it('skips hidden entries relative to the root, not the absolute path', () => {
+    expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
+  })
+
+  it('includes hidden entries when skipHidden is false, but never node_modules', () => {
+    expect(list(['README.md'], root, { skipHidden: false })).toEqual([
+      '.github/README.md',
+      'README.md',
+      'a/.hidden/README.md',
+      'a/README.md',
+      'a/b/README.md',
+      'dist/README.md',
+    ])
+  })
+
+  it('applies filenames, exclude, include and depth', () => {
+    expect(list(['README.md', 'CHANGELOG.md'], root, { depth: 1 })).toEqual(['CHANGELOG.md', 'README.md'])
+    expect(list(['README.md'], root, { depth: 2 })).toEqual(['README.md', 'a/README.md', 'dist/README.md'])
+    expect(list(['README.md'], root, { exclude: [join(root, 'dist/**/*')] })).toEqual([
+      'README.md',
+      'a/README.md',
+      'a/b/README.md',
+    ])
+    expect(list(['README.md'], root, { include: [join(root, 'a/**/*')] })).toEqual(['a/README.md', 'a/b/README.md'])
+  })
+})

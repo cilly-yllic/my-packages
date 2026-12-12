@@ -1,0 +1,152 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'fs'
+import { tmpdir } from 'os'
+import { dirname, join } from 'path'
+
+import { CommandOptions } from '../../../../_internal/types/configs/links.js'
+import { DEFAULT_SETTINGS, getSettings } from '../../../../_internal/utils/link.js'
+
+import { action, getPathDetails, mergeConfig } from '../action.js'
+
+const write = (root: string, path: string, content: string) => {
+  const full = join(root, path)
+  mkdirSync(dirname(full), { recursive: true })
+  writeFileSync(full, content)
+}
+
+const read = (root: string, path: string) => readFileSync(join(root, path), 'utf-8')
+
+describe('link action', () => {
+  let tmp: string
+  // 起点より上に `.` で始まるディレクトリがある構成
+  let root: string
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'md-hopper-link-'))
+    root = join(tmp, '.workspace', 'project')
+    mkdirSync(root, { recursive: true })
+    vi.spyOn(process, 'cwd').mockReturnValue(root)
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    rmSync(tmp, { recursive: true, force: true })
+  })
+
+  const run = async (options: CommandOptions = {}) => {
+    await action({ options, settings: getSettings(options.input || '') })
+  }
+
+  describe('mergeConfig', () => {
+    beforeEach(() => {
+      write(root, 'README.md', '# root\n')
+      write(root, 'docs/README.md', '# docs\n')
+    })
+
+    it('lets -D 0 override the CONFIG depth', () => {
+      const settings = { ...DEFAULT_SETTINGS, depth: 3 }
+      expect(mergeConfig({ options: { depth: '0' }, settings }).depth).toBe(0)
+      expect(mergeConfig({ options: {}, settings }).depth).toBe(3)
+      expect(() => mergeConfig({ options: { depth: 'x' }, settings })).toThrow('invalid --depth')
+    })
+
+    it('reads -s false and rejects invalid values', () => {
+      expect(mergeConfig({ options: { skipHidden: 'false' }, settings: DEFAULT_SETTINGS })['skip-hidden']).toBe(false)
+      expect(() => mergeConfig({ options: { skipHidden: 'nope' }, settings: DEFAULT_SETTINGS })).toThrow(
+        'invalid --skip-hidden'
+      )
+    })
+
+    it('resolves -i with a directory', () => {
+      expect(mergeConfig({ options: { input: 'docs' }, settings: DEFAULT_SETTINGS }).input).toBe('docs')
+      expect(mergeConfig({ options: { input: 'docs/README.md' }, settings: DEFAULT_SETTINGS }).input).toBe('docs')
+      expect(mergeConfig({ options: {}, settings: DEFAULT_SETTINGS }).input).toBe('.')
+    })
+  })
+
+  describe('getPathDetails', () => {
+    it('defaults the output to the file itself and gives files without ID unique names', () => {
+      write(root, 'README.md', '# root\n')
+      write(root, 'CHANGELOG.md', '# changes\n')
+      write(root, 'a/README.md', '<!-- MD_HOPPER: OUTPUT: OUT.md -->\n# a\n')
+      const details = getPathDetails(
+        ['README.md', 'CHANGELOG.md', 'a/README.md'].map(p => join(root, p)),
+        { output: '' },
+        root
+      )
+      expect(details.map(d => [d.id, d.outputPath])).toEqual([
+        ['README.md', join(root, 'README.md')],
+        ['CHANGELOG.md', join(root, 'CHANGELOG.md')],
+        ['a/README.md', join(root, 'a/OUT.md')],
+      ])
+    })
+
+    it('uses --output / CONFIG output for files without OUTPUT', () => {
+      write(root, 'CHANGELOG.md', '# changes\n')
+      const [d] = getPathDetails([join(root, 'CHANGELOG.md')], { output: 'GEN.md' }, root)
+      expect(d.outputPath).toBe(join(root, 'GEN.md'))
+    })
+
+    it('does not classify a sibling with a common prefix as a child', () => {
+      write(root, 'a/README.md', '<!-- MD_HOPPER: ID: a -->\n')
+      write(root, 'ab/x/README.md', '<!-- MD_HOPPER: ID: abx -->\n')
+      write(root, 'a/b/README.md', '<!-- MD_HOPPER: ID: ab -->\n')
+      const [a] = getPathDetails(
+        ['a/README.md', 'ab/x/README.md', 'a/b/README.md'].map(p => join(root, p)),
+        { output: '' },
+        root
+      )
+      expect(a.children).toEqual([join(root, 'a/b/README.md')])
+      expect(a.grandchildren).toEqual([])
+    })
+  })
+
+  it('links files end to end without overwriting README.md with CHANGELOG.md', async () => {
+    write(
+      root,
+      'README.md',
+      [
+        '<!-- MD_HOPPER: ID: root -->',
+        '<!-- MD_HOPPER: CONFIG:',
+        'filenames: README.md,CHANGELOG.md # both',
+        'skip-hidden: true # c',
+        '-->',
+        '# Root',
+        '',
+        '<!-- MD_HOPPER: BEGIN_LINKS:',
+        'parallel: true',
+        'child: true',
+        '-->',
+        '<!-- MD_HOPPER: END_LINKS: -->',
+        '',
+      ].join('\n')
+    )
+    write(root, 'CHANGELOG.md', '# Changelog\n')
+    write(root, 'pkg/README.md', '# Package\n')
+    write(root, 'pkg-extra/docs/README.md', '# Extra docs\n')
+    write(root, '.github/README.md', '# hidden\n')
+
+    await run()
+
+    const readme = read(root, 'README.md')
+    expect(readme).toContain('- [Changelog][md_hopper:CHANGELOG.md]\n- [Package][md_hopper:pkg/README.md]\n')
+    expect(readme).not.toContain('Extra docs')
+    expect(readme).not.toContain('.github')
+    expect(readme).toContain("[md_hopper:pkg/README.md]: ./pkg/README.md 'Package'")
+    // CHANGELOG.md の結果は CHANGELOG.md 自身に書かれる
+    expect(read(root, 'CHANGELOG.md')).toContain('# Changelog\n\n<!-- MD_HOPPER: BEGIN_DEFINE_LINKS: -->')
+    expect(readme).not.toContain('# Changelog')
+
+    // 2 回目で変わらない
+    await run()
+    expect(read(root, 'README.md')).toBe(readme)
+  })
+
+  it('accepts a directory for -i', async () => {
+    write(root, 'docs/README.md', '<!-- MD_HOPPER: BEGIN_LINKS:\nchild: true\n-->\n')
+    write(root, 'docs/guide/README.md', '# Guide\n')
+    await run({ input: 'docs' })
+    expect(read(root, 'docs/README.md')).toContain('- [Guide][md_hopper:guide/README.md]')
+    expect(existsSync(join(root, 'README.md'))).toBe(false)
+  })
+})

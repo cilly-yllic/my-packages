@@ -1,5 +1,5 @@
-import { readFileSync, existsSync, writeFileSync } from 'fs'
-import { parse, join } from 'path'
+import { readFileSync, existsSync, writeFileSync, statSync } from 'fs'
+import { parse, join, basename, relative, sep } from 'path'
 
 import { TablePlugin } from 'inquirer-plugins/table'
 import { v4 as uuid } from 'uuid'
@@ -44,13 +44,14 @@ const getAnswers = async (details: QuestionParam[]) => {
   return data
 }
 
-const getQuestionParam = (settings: MdSettings, path: string, md: string, prefixExp: RegExp) => {
+export const getQuestionParam = (settings: MdSettings, path: string, md: string, execDir = getExecDir()) => {
   const detail = getLinkedMdDetail(md)
   return {
     ...detail,
-    id: settings.id || getGenerateId(detail.id, settings, path, prefixExp),
+    id: settings.id || getGenerateId(detail.id, settings, path, execDir),
     title: settings.title || detail.title,
-    output: settings.output || detail.output,
+    // 既定はファイル自身の名前（CHANGELOG.md などの結果で README.md を上書きしないため）
+    output: settings.output || detail.output || basename(path),
     lock: settings.lock || detail.lock,
     path,
   }
@@ -58,7 +59,7 @@ const getQuestionParam = (settings: MdSettings, path: string, md: string, prefix
 
 type TableValues = Record<(typeof PARAMS)[number] | 'path', string>
 
-const writeMd = (md: string, values: TableValues) => {
+export const writeMd = (md: string, values: TableValues) => {
   const comments: string[] = []
   for (const params of PARAMS) {
     const PARAM = params.toUpperCase()
@@ -79,22 +80,20 @@ const generateLink = async (settings: MdSettings, fullPath: string) => {
   if (isExists) {
     md = readFileSync(fullPath, 'utf-8')
   }
-  const execDir = getExecDir()
-  const prefixExp = new RegExp(`${execDir}/(.+)$`)
-  const question = getQuestionParam(settings, fullPath, md, prefixExp)
+  const question = getQuestionParam(settings, fullPath, md)
   const { table } = await getAnswers([question])
   for (const result of table) {
     writeMd(md, result as TableValues)
   }
 }
 
-const getGenerateId = (id: string, settings: MdSettings, path: string, prefixExp: RegExp) => {
+const getGenerateId = (id: string, settings: MdSettings, path: string, execDir: string) => {
   if (id) {
     return id
   }
   switch (settings.idGen) {
     case GENERATE_TYPES.path: {
-      const paths = path.replace(prefixExp, '$1').split('/')
+      const paths = relative(execDir, path).split(sep)
       const parsed = parse(`${paths.pop()}`)
       return `${paths.join('-')}-${parsed.name.substring(0, 1).toLowerCase()}${parsed.ext.replace(/^\./, '')}`.replace(
         /^-+/,
@@ -112,14 +111,18 @@ const generateLinks = async (settings: MdSettings, fullPath: string) => {
   const { depth } = settings
   const execDir = getExecDir()
   const targetDir = join(execDir, settings.input)
-  const exclude = getExclude(targetDir, settings.exclude, settings.skipHidden)
+  const exclude = getExclude(targetDir, settings.exclude)
   const include = getInclude(targetDir, settings.include)
-  const paths = getAllMdFiles(settings.filenames, fullPath, { include, exclude, ...(depth >= 1 ? { depth } : {}) })
-  const prefixExp = new RegExp(`${execDir}/(.+)$`)
+  const paths = getAllMdFiles(settings.filenames, fullPath, {
+    include,
+    exclude,
+    depth,
+    skipHidden: settings.skipHidden,
+  })
   const questions: QuestionParam[] = []
   for (const path of paths) {
     const md = readFileSync(path, 'utf-8')
-    questions.push(getQuestionParam(settings, path, md, prefixExp))
+    questions.push(getQuestionParam(settings, path, md, execDir))
   }
   const { table } = await getAnswers(questions)
   console.log(table)
@@ -130,7 +133,8 @@ const generateLinks = async (settings: MdSettings, fullPath: string) => {
 
 export const exec = (settings: MdSettings) => {
   const fullPath = join(getExecDir(), settings.input)
-  if (isDirectoryPath(settings.input)) {
+  const isDirectory = existsSync(fullPath) ? statSync(fullPath).isDirectory() : isDirectoryPath(settings.input)
+  if (isDirectory) {
     return generateLinks(settings, fullPath)
   } else {
     return generateLink(settings, fullPath)

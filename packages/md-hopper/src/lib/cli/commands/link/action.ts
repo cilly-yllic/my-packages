@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { join, basename, relative, sep } from 'path'
 
 import { ActionArg } from '~types/command.js'
 import { CommandOptions, MdSettings } from '~types/configs/links.js'
@@ -7,27 +7,51 @@ import { Detail, PathDepthClassify, PathInfo } from '~types/md.js'
 import { getAllMdFiles } from '~utils/fs.js'
 import { info, warn, success } from '~utils/log.js'
 import { replace, getLinkedMdDetail } from '~utils/md.js'
+import { parseBoolean, parseList, parseNonNegativeInteger } from '~utils/fields.js'
+import { resolveInput } from '~utils/link.js'
 import { getExclude, getInclude } from '~utils/minimatch.js'
 import { getDepthType, DEPTH_TYPES, getExecDir, getParseDirPath } from '~utils/path.js'
 
-const splitComma = (str: string | undefined, alternative: string[]) => (str ? str.split(',') : null) || alternative
+const splitComma = (str: string | undefined, alternative: string[]) => (str ? parseList(str) : null) || alternative
 
 type Arg = ActionArg<CommandOptions, MdSettings>
 
-const mergeConfig = ({ options, settings }: Arg): MdSettings => {
+const getSkipHidden = (value: CommandOptions['skipHidden'], alternative: boolean) => {
+  if (value === undefined) {
+    return alternative
+  }
+  const bool = parseBoolean(value)
+  if (bool === undefined) {
+    throw new Error(`invalid --skip-hidden: ${value} (expected true or false)`)
+  }
+  return bool
+}
+
+const getDepth = (value: CommandOptions['depth'], alternative: number) => {
+  // `-D 0` でも CONFIG の depth を上書きできるよう、未指定かどうかで判定する
+  if (value === undefined) {
+    return alternative
+  }
+  const depth = parseNonNegativeInteger(value)
+  if (depth === undefined) {
+    throw new Error(`invalid --depth: ${value} (expected a number of 0 or more)`)
+  }
+  return depth
+}
+
+export const mergeConfig = ({ options, settings }: Arg): MdSettings => {
   return {
-    'skip-hidden':
-      typeof options.skipHidden === 'undefined' ? settings['skip-hidden'] : JSON.parse(`${options.skipHidden}`),
+    'skip-hidden': getSkipHidden(options.skipHidden, settings['skip-hidden']),
     exclude: splitComma(options.exclude, settings.exclude),
     include: splitComma(options.include, settings.include),
     filenames: splitComma(options.filenames, settings.filenames),
-    input: getParseDirPath(options.input || '.'),
+    input: resolveInput(options.input).dir,
     output: options.output || settings.output,
-    depth: Number(options.depth) || settings.depth,
+    depth: getDepth(options.depth, settings.depth),
   }
 }
 
-const classify = (dataList: PathInfo[]) => {
+export const classify = (dataList: PathInfo[]) => {
   return dataList.reduce((mds: Detail[], data) => {
     const classifyList: PathDepthClassify = { children: [], grandchildren: [], parallels: [] }
     for (const { dir, path } of dataList) {
@@ -54,23 +78,48 @@ const classify = (dataList: PathInfo[]) => {
   }, [])
 }
 
-const getPathDetails = (paths: string[], config: MdSettings) => {
+// 参照名に使えない文字（`[` `]` `\` と空白）を置き換える
+const toFallbackId = (relativePath: string) =>
+  relativePath
+    .split(sep)
+    .join('/')
+    .replace(/[[\]\\\s]/g, '-')
+
+export const getPathDetails = (paths: string[], config: Pick<MdSettings, 'output'>, rootDir: string) => {
   const list: PathInfo[] = []
   for (const path of paths) {
     const md = readFileSync(path, 'utf-8')
     const dir = getParseDirPath(path)
     const detail = getLinkedMdDetail(md)
-    const output = detail.output || config.output
+    // OUTPUT も --output / CONFIG の output もなければ、読んだファイル自身に書き戻す
+    const output = detail.output || config.output || basename(path)
+    const relativePath = relative(rootDir, path)
+    // ID がないファイルは、起点からの相対パスで参照名が重ならないようにする
+    const id = detail.id || toFallbackId(relativePath)
     list.push({
       ...detail,
+      id,
       path,
       dir,
-      title: detail.title || path,
+      title: detail.title || relativePath,
       output,
       outputPath: join(dir, output),
     })
   }
+  warnDuplicateIds(list)
   return classify(list)
+}
+
+const warnDuplicateIds = (list: PathInfo[]) => {
+  const seen = new Map<string, string>()
+  for (const { id, path } of list) {
+    const other = seen.get(id)
+    if (other) {
+      warn(`duplicate ID "${id}": ${other} and ${path}`)
+      continue
+    }
+    seen.set(id, path)
+  }
 }
 
 export const action = async (args: Arg) => {
@@ -90,14 +139,15 @@ export const action = async (args: Arg) => {
   info('settings', JSON.stringify(config, null, 2))
   const targetDir = join(execDir, config.input)
   info('target dir', targetDir)
-  const exclude = getExclude(targetDir, config.exclude, config['skip-hidden'])
+  const exclude = getExclude(targetDir, config.exclude)
   info('exclude', JSON.stringify(exclude, null, 2))
   const include = getInclude(targetDir, config.include)
   info('include', JSON.stringify(include, null, 2))
   const paths = getAllMdFiles(config.filenames, targetDir, {
     include,
     exclude,
-    ...(config.depth >= 1 ? { depth: config.depth } : {}),
+    depth: config.depth,
+    skipHidden: config['skip-hidden'],
   })
   info('target paths', JSON.stringify(paths, null, 2))
   if (isDebug) {
@@ -106,14 +156,13 @@ export const action = async (args: Arg) => {
     info('=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-')
     return
   }
-  const pathDetails = getPathDetails(paths, config)
+  const pathDetails = getPathDetails(paths, config, targetDir)
   for (const pathDetail of pathDetails) {
     if (pathDetail.lock) {
       continue
     }
     const content = replace(pathDetail, pathDetails)
-    const output = pathDetail.output || config.output
-    const writePath = output ? join(pathDetail.dir, output) : pathDetail.path
+    const writePath = pathDetail.outputPath
     success('write file: ', writePath)
     writeFileSync(writePath, content, 'utf-8')
   }

@@ -20,4 +20,10 @@ program.action((_, args) => {
   console.log('exit')
   process.exit(1)
 })
-program.parse(process.argv)
+try {
+  await program.parseAsync(process.argv)
+} catch (e) {
+  // 設定の誤りなどはスタックトレースではなくメッセージだけを出す
+  error(e instanceof Error ? e.message : `${e}`)
+  process.exit(1)
+}

@@ -1,4 +1,4 @@
-import { statSync, existsSync, readdirSync } from 'fs'
+import { statSync, existsSync, readdirSync, realpathSync } from 'fs'
 import { join, relative, sep } from 'path'
 
 import { minimatch } from 'minimatch'
@@ -21,7 +21,8 @@ export interface MdFilesOptions {
   skipHidden?: boolean
 }
 
-const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => minimatch(path, pattern))
+// skip-hidden: false のときに `.github` などにもパターンが当たるよう dot: true で照合する（true のときは隠しファイルを先に除外済み）
+const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => minimatch(path, pattern, { dot: true }))
 
 /**
  * `rootDir` 配下から `filenames` のファイルを集める。
@@ -31,7 +32,14 @@ const isMatch = (path: string, patterns: string[]) => patterns.some(pattern => m
 export const getAllMdFiles = (filenames: string[], rootDir: string, options: MdFilesOptions = {}) => {
   const { include = [], exclude = [], depth = 0, skipHidden = true } = options
   const files: string[] = []
+  // シンボリックリンクの循環で同じディレクトリを辿り続けないよう、実体パスで訪問済みを記録する
+  const visited = new Set<string>()
   const walk = (dir: string) => {
+    const real = realpathSync(dir)
+    if (visited.has(real)) {
+      return
+    }
+    visited.add(real)
     for (const name of readdirSync(dir)) {
       const path = `${dir}/${name}`
       if (name === 'node_modules' || (skipHidden && name.startsWith('.'))) {

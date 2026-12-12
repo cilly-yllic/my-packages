@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, relative } from 'path'
 
@@ -66,5 +66,29 @@ describe('getAllMdFiles', () => {
       'a/b/README.md',
     ])
     expect(list(['README.md'], root, { include: [join(root, 'a/**/*')] })).toEqual(['a/README.md', 'a/b/README.md'])
+  })
+
+  it('matches include / exclude patterns against hidden paths when skipHidden is false', () => {
+    expect(list(['README.md'], root, { skipHidden: false, include: [join(root, '**/*')] })).toEqual([
+      '.github/README.md',
+      'README.md',
+      'a/.hidden/README.md',
+      'a/README.md',
+      'a/b/README.md',
+      'dist/README.md',
+    ])
+    expect(list(['README.md'], root, { skipHidden: false, exclude: [join(root, '**/.*')] })).toEqual([
+      'README.md',
+      'a/README.md',
+      'a/b/README.md',
+      'dist/README.md',
+    ])
+    expect(list(['README.md'], root, { skipHidden: false, exclude: [join(root, '**/*')] })).toEqual([])
+  })
+
+  it('does not loop on symlinks to itself or an ancestor', () => {
+    symlinkSync(root, join(root, 'a', 'loop'))
+    symlinkSync(join(root, 'a'), join(root, 'a', 'b', 'up'))
+    expect(list(['README.md'], root)).toEqual(['README.md', 'a/README.md', 'a/b/README.md', 'dist/README.md'])
   })
 })

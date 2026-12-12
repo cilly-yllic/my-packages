@@ -2,8 +2,38 @@
   "$schema": "https://json-schema.org/schema",
   "version": 2,
   "title": "Generator executor",
-  "description": "",
+  "description": "Writes a package.json for each entry point of the project so that subpath imports resolve to the build output.",
   "type": "object",
-  "properties": {},
+  "properties": {
+    "author": {
+      "type": "string",
+      "description": "Scope used for the `name` of the generated package.json files. Default: `@cilly`."
+    },
+    "name": {
+      "type": "string",
+      "description": "Package name used for the `name` of the generated package.json files. Default: the Nx project name."
+    },
+    "srcDir": {
+      "type": "string",
+      "description": "Directory to collect the entry points from, relative to the project root. Default: `src/lib`."
+    },
+    "outputDir": {
+      "type": "string",
+      "description": "Build output directory that `main` / `types` point to, relative to the project root. Default: `dist/lib`."
+    },
+    "excludes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Regular expressions tested against each entry path (relative to `srcDir`, without `.ts`). Matching entries are skipped. Replaces the default list: `^_core`, `^_internal`, `\\.json$`, `\\.d$`, `\\.(spec|test)$`, `(^|/)__tests__/`."
+    },
+    "ignoreDirectory": {
+      "type": "string",
+      "description": "Path segment removed from the output directory (`src/lib/modules/foo.ts` is written to `<projectRoot>/foo/package.json`). Default: `modules`."
+    },
+    "exportedOnly": {
+      "type": "boolean",
+      "description": "Only write entries whose output directory is a subpath of the `exports` field of the project's package.json (e.g. `./types/key-type`). Ignored when the package.json has no `exports`. Default: `true`."
+    }
+  },
   "required": []
 }

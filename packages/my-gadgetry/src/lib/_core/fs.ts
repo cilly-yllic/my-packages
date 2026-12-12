@@ -2,7 +2,8 @@ import { statSync, readdirSync, readFileSync } from 'fs'
 import { relative } from 'path'
 
 import { minimatch } from 'minimatch'
-import { isJson } from '~core/type-check.js'
+// dev-ops/package-generator/generate-alias から辿られるため相対パスで import する（modules/dev-ops/package-generator/generate-alias.ts 参照）
+import { isJson } from './type-check.js'
 
 export interface Options {
   include?: string[]

@@ -1,6 +1,7 @@
 import { relative, sep } from 'path'
 
-import { getAllFiles } from '~core/fs.js'
+// 相対パスで import する（modules/dev-ops/package-generator/generate-alias.ts 参照）
+import { getAllFiles } from '../../../../_core/fs.js'
 
 /**
  * `path` 配下の全ファイルを再帰的に列挙し、`path` からの相対パス（区切りは `/`、末尾の `.ts` を除去）を返す。
